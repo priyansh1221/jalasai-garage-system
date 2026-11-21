@@ -102,6 +102,8 @@
         <button onclick="showPage('scan')"><span class="ui-ico ico-scan"></span>Scan</button>
         <button onclick="openAddCust()"><span class="ui-ico ico-user"></span>Customer</button>
         <button onclick="openStockReceiveScan()"><span class="ui-ico ico-bag"></span>Receive</button>
+        <button onclick="openAddIncome()"><span class="ui-ico ico-plus"></span>Income</button>
+        <button onclick="openAddExp()"><span class="ui-ico ico-card"></span>Expense</button>
         <button data-admin-only="true" onclick="showPage('reports')"><span class="ui-ico ico-chart"></span>Reports</button>
       </div>
     </div>
@@ -260,7 +262,11 @@
   <div class="rcard" style="margin-top:14px;">
     <div class="rcard-ttl">Backup</div>
     <div style="font-size:12px;color:var(--mut);margin-bottom:10px;">Downloads a full JSON backup of this device's data. Keep a copy outside the shop weekly.</div>
-    <button class="btn btn-p" onclick="downloadBackup()">Download Backup (JSON)</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-p" onclick="downloadBackup()">Download Backup (JSON)</button>
+      <button class="btn btn-g" onclick="document.getElementById('restore-backup').click()">Restore Backup</button>
+      <input id="restore-backup" type="file" accept="application/json" style="display:none;" onchange="restoreBackup(this)">
+    </div>
   </div>
 </div>
 
@@ -468,8 +474,11 @@
   <div class="simple-report-filters">
     <div class="report-chip-row" aria-label="Report date range">
       <button class="report-chip" data-report-range="today" onclick="setReportRange('today')">Today</button>
+      <button class="report-chip" data-report-range="yesterday" onclick="setReportRange('yesterday')">Yesterday</button>
       <button class="report-chip" data-report-range="week" onclick="setReportRange('week')">This Week</button>
       <button class="report-chip" data-report-range="month" onclick="setReportRange('month')">This Month</button>
+      <button class="report-chip" data-report-range="year" onclick="setReportRange('year')">Year</button>
+      <select class="fsel" style="width:100px;" id="rpt-year" onchange="setReportYear(this.value)" aria-label="Report year"></select>
       <button class="report-chip" data-report-range="custom" onclick="setReportRange('custom');toggleReportFilterPanel(true)">Custom</button>
       <button class="report-filter-toggle" type="button" onclick="toggleReportFilterPanel()">Filter</button>
     </div>
@@ -1649,6 +1658,9 @@
         <input class="finp" id="cloud-password" type="password" placeholder="Enter only when you want to sign in">
       </div>
       <div id="cloud-login-feedback" class="cloud-login-feedback" aria-live="polite"></div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <button class="btn btn-g btn-sm" onclick="copyCloudSQL()">Copy Supabase SQL</button>
     </div>
     <div class="mftr">
       <button class="btn btn-p" id="cloud-connect-btn" style="flex:1" onclick="saveGS()">Connect & Sync</button>

@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# Block the deploy if the New UI is missing anything the old UI has.
+node scripts/check-ui-parity.mjs
+
 TIMESTAMP=$(date +%s)
 PROJECT_NAME="${CF_PAGES_PROJECT:-jalasai-garage}"
 BRANCH_NAME="${CF_PAGES_BRANCH:-main}"
