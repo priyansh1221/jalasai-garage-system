@@ -1479,7 +1479,7 @@ function hasJobFieldValue(job, fields = []) {
 
 function isKnownNonJobRecordId(id = '') {
   const value = String(id || '').trim();
-  return /^(log|inc|pay|sm|pe|sir|imp|money)/i.test(value)
+  return /^(log|inc|pay|sm|pe|sir|imp|money|mm-)/i.test(value)
     || /^e\d/i.test(value)
     || /^s\d{8,}/i.test(value);
 }
@@ -1503,6 +1503,9 @@ function isNonWorkshopJobRecord(job) {
   const id = String(job.id || '').trim();
   const notes = String(job.notes || job.remarks || job.importSource || '').toLowerCase();
   if (isTemporaryVerificationJob(job)) return true;
+  // Money Manager import rows (mm-income-*/mm-expense-*) are ledger entries, never workshop
+  // jobs. Some leaked into the jobs table and showed up as ~4,900 empty "Long Stay" cards.
+  if (/^mm-(income|expense)-/i.test(id) || String(job.importSource || '').toLowerCase() === 'money-manager') return true;
   const hasWorkshopCore = hasJobFieldValue(job, [
     'cust', 'customerName', 'veh', 'vehicle', 'vno', 'prob', 'problem', 'invoiceNo'
   ]);
