@@ -1369,6 +1369,7 @@ function mechanicReferenceNames(record = {}) {
 // tools, one lane, worked oldest-first. '' means Unsorted and shows as its own lane.
 const JOB_LANES = [
   { value: 'mcu-lv', label: 'MCU / LV' },
+  { value: 'vcu-charger', label: 'VCU / Charger' },
   { value: 'bandh', label: 'Bandh' },
   { value: 'ev-service', label: 'EV Service' },
   { value: 'petrol', label: 'Petrol' },
@@ -1406,7 +1407,11 @@ function normalizeJob(j) {
   // the one bit worth keeping before the original value is gone for good.
   if (String(job.status || '').trim() === 'returned') job.wasReturned = true;
   job.status = normalizeJobStatus(job.status);
-  job.lane = JOB_LANE_VALUES.includes(String(job.lane || '').trim()) ? String(job.lane).trim() : '';
+  // Keep the lane as stored, even one this build does not know. Dropping unknown values
+  // here meant a phone on an older build reset a newer lane (e.g. VCU / Charger) to
+  // Unsorted and uploaded that on its next save. The board and jobLaneLabel already show
+  // an unknown lane as Unsorted.
+  job.lane = String(job.lane || '').trim();
   job.partsUsed = Array.isArray(job.partsUsed) ? job.partsUsed : [];
   job.payments = Array.isArray(job.payments) ? job.payments : [];
   job.discount = parseFloat(job.discount || 0) || 0;

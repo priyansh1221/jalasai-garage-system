@@ -124,11 +124,28 @@ function setPhotoPreviewList(previewId, urls = [], title = '') {
   const list = normalizePhotoArray(urls);
   const meta = photoMetaForPreview(previewId);
   const finalTitle = title || meta.title;
+  bumpPhotoPreviewSession(prev);
   prev.dataset.photoList = JSON.stringify(list);
   prev.dataset.dataUrl = list[0] || '';
   prev.dataset.photoReady = 'true';
   prev.dataset.removed = list.length ? 'false' : 'true';
   prev.innerHTML = photoGalleryMarkup(previewId, list, finalTitle, meta.persistKind);
+}
+
+// Every reset of a photo box (modal opened for another job, photos cleared) gets a new
+// session number. An upload started earlier checks it when it finishes, so a slow upload
+// can no longer drop the previous job's photos into the job card opened after it.
+let photoPreviewSessionCounter = 0;
+
+// Uploads still running. The busy flag (which blocks saving) follows this count, so a
+// dropped upload can no longer leave it stuck on and block Quick Invoice saves.
+let photoUploadsInFlight = 0;
+function finishPhotoUpload() {
+  photoUploadsInFlight = Math.max(0, photoUploadsInFlight - 1);
+  window._photoUploadBusy = photoUploadsInFlight > 0;
+}
+function bumpPhotoPreviewSession(prev) {
+  if (prev) prev.dataset.photoSession = String(++photoPreviewSessionCounter);
 }
 
 function triggerPhotoPicker(inputId, persistKind = '', event = null, mode = 'camera') {
@@ -220,6 +237,7 @@ function clearPhotoUpload(previewId, inputId, persistKind = '') {
   const input = document.getElementById(inputId);
   if (input) input.value = '';
   if (prev) {
+    bumpPhotoPreviewSession(prev);
     prev.dataset.photoList = '[]';
     prev.dataset.dataUrl = '';
     prev.dataset.photoReady = 'true';
@@ -232,10 +250,10 @@ function clearPhotoUpload(previewId, inputId, persistKind = '') {
   if (persistKind === 'quick' && typeof persistQuickInvoiceDraft === 'function') persistQuickInvoiceDraft();
 }
 
-function persistPhotoDraftForPreview(previewId) {
+function persistPhotoDraftForPreview(previewId, options = {}) {
   const meta = photoMetaForPreview(previewId);
   if (meta.persistKind === 'invoice' && typeof persistInvoiceDraft === 'function') persistInvoiceDraft();
-  if (meta.persistKind === 'job' && typeof persistJobDraft === 'function') persistJobDraft();
+  if (meta.persistKind === 'job' && typeof persistJobDraft === 'function') persistJobDraft(options);
   if (meta.persistKind === 'quick' && typeof persistQuickInvoiceDraft === 'function') persistQuickInvoiceDraft();
 }
 
@@ -337,6 +355,19 @@ function openImageViewer(src, title = 'Photo Reference') {
   openM('m-image-viewer');
 }
 
+// done-mech holds comma-separated mechanic ids from the chips. Saving that string into
+// j.mech put ids where the name label goes and left mechIds unchanged, so picking more
+// mechanics on the invoice did nothing. setJobMechanics writes every copy of the list.
+function applyDoneMechanics(j, value) {
+  if (typeof value !== 'string' || typeof parseMechanicIds !== 'function') return;
+  const ids = parseMechanicIds(value);
+  // Chips untouched: leave the fields as they are (a phone whose mechanic list has not
+  // loaded yet would otherwise relabel the job "No mechanic").
+  const before = typeof jobMechanicIds === 'function' ? jobMechanicIds(j) : [];
+  if (ids.length === before.length && ids.every(id => before.includes(id))) return;
+  if (typeof setJobMechanics === 'function') setJobMechanics(j, ids);
+}
+
 function prepareDoneModal(id, mode = 'create') {
   const j = jobs.find(x => x.id === id);
   if (!j) return;
@@ -358,12 +389,21 @@ function prepareDoneModal(id, mode = 'create') {
   document.getElementById('done-notes').value        = j.notes || '';
   if (j.invoiceNo || mode === 'edit') document.getElementById('done-invoice-no').value = j.invoiceNo || '';
   else applyInvoiceNoField(document.getElementById('done-invoice-no'));
-  document.getElementById('done-pay-method').value   = j.payMethod || getStoredPaymentMethod();
-  if (typeof renderDonePaymentChips === 'function') renderDonePaymentChips(j.payMethod || getStoredPaymentMethod());
+  // A job with an advance carries payMethod 'advance'. That is not a tender, so it must
+  // not preselect the final payment's method: it lit no chip and filed the payment under
+  // "other", missing from the cash / UPI totals and the daily close.
+  const fastPayMethods = (typeof FAST_PAYMENT_METHODS !== 'undefined' ? FAST_PAYMENT_METHODS : []).map(m => m.value);
+  const donePayMethod = fastPayMethods.includes(j.payMethod) ? j.payMethod : getStoredPaymentMethod();
+  document.getElementById('done-pay-method').value   = donePayMethod;
+  if (typeof renderDonePaymentChips === 'function') renderDonePaymentChips(donePayMethod);
   const doneMechInput = document.getElementById('done-mech');
   if (doneMechInput) {
-    doneMechInput.value = j.mech || '';
-    if (typeof renderMechanicChoiceChips === 'function') renderMechanicChoiceChips('done-mech-chips', 'done-mech', j.mech || '');
+    // The chips work on mechanic ids. j.mech is the display label ("Raju, Mahesh"), so
+    // passing it selected nothing and the job's mechanics looked unpicked.
+    const doneMechIds = typeof jobMechanicIds === 'function' ? mechanicValueString(jobMechanicIds(j)) : '';
+    doneMechInput.value = doneMechIds;
+    if (doneModal) doneModal.dataset.mechBase = doneMechIds;
+    if (typeof renderMechanicChoiceChips === 'function') renderMechanicChoiceChips('done-mech-chips', 'done-mech', doneMechIds);
   }
   const paymentInput = document.getElementById('done-payment');
   const paymentHelp = document.getElementById('done-payment-help');
@@ -553,7 +593,7 @@ function confirmDone(nextAction = 'close') {
     j.notes = notes;
     j.invoicePhotos = invoicePhotos;
     j.invoicePhoto = invoicePhoto;
-    if (typeof doneMechValue === 'string') j.mech = doneMechValue;
+    applyDoneMechanics(j, doneMechValue);
     j.updatedAt = nowISO();
     markOptimisticInvoice(j.id);
     rememberPaymentMethod(method);
@@ -600,7 +640,7 @@ function confirmDone(nextAction = 'close') {
   j.invoiceNo   = invNo;
   j.date        = invoiceDate;
   j.doneAt      = invoiceDateTime(invoiceDate, j.time || '');
-  if (typeof doneMechValue === 'string') j.mech = doneMechValue;
+  applyDoneMechanics(j, doneMechValue);
   j.invoicePhotos = invoicePhotos;
   j.invoicePhoto = invoicePhoto;
   if (notes) j.notes = (j.notes ? j.notes + ' | ' : '') + notes;
@@ -880,12 +920,15 @@ function handlePhotoUpload(input, previewId) {
   const files = Array.from(input.files || []);
   if (!files.length) return;
   if (files.some(file => !file.type.startsWith('image/'))) { toast('Please choose image files'); return; }
+  photoUploadsInFlight += 1;
   window._photoUploadBusy = true;
   const prev = document.getElementById(previewId);
   prev.dataset.photoReady = 'false';
   prev.dataset.removed = 'false';
   prev.innerHTML = `<span style="color:var(--mut);font-size:12px;">Uploading ${files.length} photo${files.length > 1 ? 's' : ''}...</span>`;
   const existingPhotos = getPhotoPreviewList(previewId);
+  const uploadSession = prev.dataset.photoSession || '';
+  const sessionChanged = () => (document.getElementById(previewId)?.dataset?.photoSession || '') !== uploadSession;
   Promise.all(files.map(async (file, index) => {
     const blob = await compressImageFile(file, 1280, 960, 0.72);
     let url = '';
@@ -909,14 +952,18 @@ function handlePhotoUpload(input, previewId) {
     return url;
   }))
     .then(urls => {
+      finishPhotoUpload();
+      if (input) input.value = '';
+      // The box was reset while this was uploading (another job opened, photos
+      // cleared): these photos belong to the old form, so drop them.
+      if (sessionChanged()) return;
       const meta = photoMetaForPreview(previewId);
       setPhotoPreviewList(previewId, existingPhotos.concat(urls), meta.title);
-      window._photoUploadBusy = false;
-      if (input) input.value = '';
-      persistPhotoDraftForPreview(previewId);
+      persistPhotoDraftForPreview(previewId, { force: true });
     })
     .catch(() => {
-      window._photoUploadBusy = false;
+      finishPhotoUpload();
+      if (sessionChanged()) return;
       prev.dataset.photoReady = 'false';
       prev.dataset.removed = 'false';
       prev.innerHTML = '<span style="color:var(--dan);font-size:12px;">Photo failed. Try again.</span>';

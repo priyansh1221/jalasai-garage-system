@@ -6,3 +6,6 @@ node_modules/
 deploy/
 .DS_Store
 .claude/
+
+# Data health reports hold customer and money data (the repo is public)
+local-reports/

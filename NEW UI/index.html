@@ -69,6 +69,7 @@
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
     <button class="gs-badge off" id="gs-badge" onclick="openGS()">☁ Offline · saved on device</button>
     <button class="gs-badge off" id="nav-back-btn" onclick="goBack()" style="display:none;">← Back</button>
+    <span class="gs-bar-info" id="pending-dues" style="display:none;"></span>
   </div>
   <div class="gs-bar-right" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
     <span class="gs-bar-info" id="gs-status"></span>
@@ -479,44 +480,15 @@
       <button class="report-chip" data-report-range="month" onclick="setReportRange('month')">This Month</button>
       <button class="report-chip" data-report-range="year" onclick="setReportRange('year')">Year</button>
       <select class="fsel" style="width:100px;" id="rpt-year" onchange="setReportYear(this.value)" aria-label="Report year"></select>
+      <button class="report-chip" data-report-range="date" onclick="setReportRange('date');toggleReportFilterPanel(true)">By Date</button>
       <button class="report-chip" data-report-range="custom" onclick="setReportRange('custom');toggleReportFilterPanel(true)">Custom</button>
       <button class="report-filter-toggle" type="button" onclick="toggleReportFilterPanel()">Filter</button>
     </div>
     <div class="report-filter-panel" id="rpt-filter-panel">
       <div class="report-filter-grid">
-        <label class="filter-field">Mechanic
-          <select class="fsel" id="rpt-mechanic-filter" onchange="setReportOwnerFilter('mechanic', this.value)">
-            <option value="">All mechanics</option>
-          </select>
-        </label>
-        <label class="filter-field">Payment
-          <select class="fsel" id="rpt-payment-filter" onchange="setReportOwnerFilter('paymentMethod', this.value)">
-            <option value="">All methods</option>
-            <option value="cash">Cash</option>
-            <option value="upi">UPI</option>
-            <option value="card">Card</option>
-            <option value="other">Other</option>
-          </select>
-        </label>
-        <label class="filter-field">Category
-          <select class="fsel" id="rpt-category-filter" onchange="setReportOwnerFilter('category', this.value)">
-            <option value="">All categories</option>
-            <option>Oil / Service</option>
-            <option>Brake Work</option>
-            <option>Electrical</option>
-            <option>Engine / Drive</option>
-            <option>Puncture / Tyre</option>
-            <option>Suspension</option>
-            <option>General Repair</option>
-            <option>Parts</option>
-            <option>Tools</option>
-            <option>Rent</option>
-            <option>Salary</option>
-            <option>Utilities</option>
-            <option>Marketing</option>
-            <option>Miscellaneous</option>
-          </select>
-        </label>
+        <!-- Mechanic / Payment / Category filters were here but were never wired up
+             (setReportOwnerFilter did not exist), so they threw on change. Removed until
+             reports can filter by them; see docs/JOBCARD_FIXES_2026_12.md. -->
         <label class="filter-field">Search
           <input class="sbox" id="rpt-search" placeholder="Customer, invoice, vehicle..." oninput="setReportSearch(this.value)">
         </label>
@@ -528,7 +500,6 @@
         </label>
       </div>
       <div class="report-filter-actions">
-        <button class="btn btn-g btn-sm" type="button" onclick="resetReportOwnerFilters()">Reset</button>
         <button class="btn btn-p btn-sm" type="button" onclick="toggleReportFilterPanel(false)">Apply Filters</button>
       </div>
     </div>
@@ -634,6 +605,16 @@
         </div>
       </div>
       <div id="rpt-bottlenecks"></div>
+    </div>
+
+    <div class="rcard report-span-6">
+      <div class="report-section-head">
+        <div>
+          <div class="rcard-ttl">System Health &amp; Sync</div>
+          <div class="report-section-copy">Pending uploads, last sync and sync errors on this phone.</div>
+        </div>
+      </div>
+      <div id="rpt-system-health"></div>
     </div>
 
     <div class="rcard report-span-4">
@@ -1657,6 +1638,7 @@
       <div class="frow"><label class="flbl">Password</label>
         <input class="finp" id="cloud-password" type="password" placeholder="Enter only when you want to sign in">
       </div>
+      <div id="cloud-prefill-note" style="font-size:11px;color:var(--mut);margin-top:6px;">If project URL and anon key are already built into the app, staff only need email and password. Otherwise enter them once here.</div>
       <div id="cloud-login-feedback" class="cloud-login-feedback" aria-live="polite"></div>
     </div>
     <div style="margin-bottom:12px;">

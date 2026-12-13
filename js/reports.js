@@ -90,6 +90,23 @@ function syncReportInputs() {
   if (endEl) endEl.value = span.end;
   if (searchEl && searchEl.value !== reportFilters.search) searchEl.value = reportFilters.search;
   if (endEl) endEl.disabled = ['today', 'yesterday', 'week', 'month', 'year', 'date'].includes(reportFilters.range);
+  // New UI range chips (the old UI uses the rpt-range select above): mark the active one.
+  document.querySelectorAll('[data-report-range]').forEach(chip => {
+    chip.classList.toggle('active', chip.dataset.reportRange === reportFilters.range);
+  });
+  // New UI filter panel: the Start / End date fields show only for By Date and Custom.
+  const filterPanel = document.getElementById('rpt-filter-panel');
+  if (filterPanel) filterPanel.classList.toggle('custom-active', ['custom', 'date'].includes(reportFilters.range));
+}
+
+// New UI: open / close the report filter panel (By Date, Custom, Filter, Apply Filters).
+// The buttons called this, but it was never defined, so they threw and did nothing.
+function toggleReportFilterPanel(force) {
+  const panel = document.getElementById('rpt-filter-panel');
+  if (!panel) return;
+  const open = typeof force === 'boolean' ? force : !panel.classList.contains('open');
+  panel.classList.toggle('open', open);
+  panel.classList.toggle('custom-active', ['custom', 'date'].includes(reportFilters.range));
 }
 
 function setReportRange(value) {

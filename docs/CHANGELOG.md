@@ -1,6 +1,34 @@
 # JalaSai Changelog
 
-Last updated: 2026-11-14
+Last updated: 2026-12-14
+
+## 2026-12-14
+
+### Job card fixes, VCU / Charger lane, mechanic multi-select (branch `bill-items`; not deployed yet)
+
+Full write-up: [JOBCARD_FIXES_2026_12.md](JOBCARD_FIXES_2026_12.md).
+
+- New lane **VCU / Charger**. Reopen the app on every phone before using it (old builds
+  blank lanes they don't know).
+- New Job Card no longer opens with the previous job's data; Edit opens with every field
+  filled. Cause: the form saved the previous job's leftovers as a draft, then restored it.
+- Mechanics: invoice-screen chips now highlight and save properly; removing a mechanic
+  sticks on synced jobs (`setJobMechanics` writes every copy); inactive mechanics show as
+  chips.
+- Done jobs stay done when edited; Labour / Parts edits on a done job move the total when
+  the split matched it; advance edits add a payment-history entry; the final payment
+  never defaults to "advance".
+- Customers: a phone match links to the existing customer without renaming them and
+  skips deleted customers; clearing a picked customer shows the fields again.
+- Photo uploads that finish after a reset no longer land on another job; the upload lock
+  can no longer get stuck.
+- New UI: By Date report range, working report filter panel, unpaid dues badge, System
+  Health card; removed report filters that never worked.
+- Parity check also catches missing js-filled elements, report ranges and undefined
+  button handlers.
+- `scripts/data-health-check.mjs`: data and photo check on a backup file
+  ([DATA_HEALTH_CHECK.md](DATA_HEALTH_CHECK.md)).
+- Tests: `tools/jobcard-regression-test.js`, 47/47 New UI, 43/43 old UI.
 
 ## 2026-11-14
 

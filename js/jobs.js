@@ -155,10 +155,19 @@ function invoiceDateTime(invoiceDate = today(), fallbackTime = '') {
 }
 
 function getStoredPaymentMethod() {
-  return localStorage.getItem(LAST_PAYMENT_METHOD_KEY) || 'cash';
+  const stored = localStorage.getItem(LAST_PAYMENT_METHOD_KEY) || 'cash';
+  // Older builds could save 'advance' here (see rememberPaymentMethod); treat any
+  // value that is not a tender as cash so phones that already hold it recover.
+  const fast = (typeof FAST_PAYMENT_METHODS !== 'undefined' ? FAST_PAYMENT_METHODS : []).map(m => m.value);
+  return fast.length && !fast.includes(stored) ? 'cash' : stored;
 }
 
 function rememberPaymentMethod(method) {
+  // Only a real tender (cash / UPI) becomes the phone's default. Remembering 'advance'
+  // made every later bill on that phone default to it, and those payments then fell
+  // out of the cash / UPI totals and the daily close.
+  const fast = (typeof FAST_PAYMENT_METHODS !== 'undefined' ? FAST_PAYMENT_METHODS : []).map(m => m.value);
+  if (fast.length && !fast.includes(method)) return;
   localStorage.setItem(LAST_PAYMENT_METHOD_KEY, method || 'cash');
 }
 
@@ -313,6 +322,31 @@ function mechanicLabel(ids = [], fallback = '') {
   return names.length ? names.join(', ') : (backup || 'No mechanic');
 }
 
+// The one way to set a job's mechanics. A job pulled from the cloud also carries copies
+// of the list (mechanicIds, mechanicName, mechanic_names… from shadowRowToRecord), and
+// jobMechanicIds/normalizeJob merge every copy. Writing only mechIds left the old copies
+// behind, so a mechanic untapped on Edit came straight back. Every copy is overwritten
+// with the same list (not deleted) so phones on an older build read the same thing.
+function setJobMechanics(job, ids = []) {
+  if (!job || typeof job !== 'object') return job;
+  const clean = canonicalMechanicIds(ids);
+  const label = mechanicLabel(clean);
+  const names = mechanicNamesFromIds(clean);
+  job.mechIds = clean;
+  job.mechId = clean[0] || '';
+  job.mech = label;
+  job.mechanicIds = clean.slice();
+  job.mechanicId = clean[0] || '';
+  job.mechName = label;
+  job.mechanicName = label;
+  job.mechanicNames = names.slice();
+  job.mechanic_names = names.slice();
+  delete job.mechanic_ids;
+  delete job.mechanic_name;
+  delete job.mechanic;
+  return job;
+}
+
 function toggleMechanicChipValue(inputId, containerId, value) {
   const input = document.getElementById(inputId);
   if (!input) return;
@@ -326,8 +360,12 @@ function toggleMechanicChipValue(inputId, containerId, value) {
     next.push(value);
   }
   input.value = mechanicValueString(next);
+  // Redraw whichever chip group was tapped. Only jm-mech and qi-mech were redrawn, so on
+  // Mark Done / Edit Invoice (done-mech) a tapped chip stayed grey, staff tapped again,
+  // and that second tap took the mechanic back off.
   if (inputId === 'jm-mech') renderJobMechanicChips(input.value);
-  if (inputId === 'qi-mech') renderQuickInvoiceMechanicChips(input.value);
+  else if (inputId === 'qi-mech') renderQuickInvoiceMechanicChips(input.value);
+  else if (containerId) renderMechanicChoiceChips(containerId, inputId, input.value);
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
@@ -434,8 +472,12 @@ function renderJobMechanicChips(selectedId = document.getElementById('jm-mech')?
   renderMechanicChoiceChips('jm-mech-chips', 'jm-mech', selectedId);
 }
 
+// No persistFn here: openNewJob/openEditJob render the chips before the other fields are
+// filled, so saving a draft at render time stored the previous job's leftovers and the
+// restore then put them back. A chip tap fires 'change' on jm-lane, and the sticky-draft
+// binding saves the draft from that.
 function renderJobLaneChips(selected = document.getElementById('jm-lane')?.value || '') {
-  renderChoiceChips('jm-lane-chips', 'jm-lane', JOB_LANES, selected, persistJobDraft);
+  renderChoiceChips('jm-lane-chips', 'jm-lane', JOB_LANES, selected);
 }
 
 function renderQuickInvoiceMechanicChips(selectedId = document.getElementById('qi-mech')?.value || '') {
@@ -450,6 +492,13 @@ function renderMechanicChoiceChips(containerId, hiddenInputId, selectedValue = '
   const selectedIds = parseMechanicIds(selectedValue ?? input.value ?? '');
   input.value = mechanicValueString(selectedIds);
   const options = mechanicChoices();
+  // A job can still hold a mechanic who was since set inactive or deleted. With no chip,
+  // that mechanic was saved again on every edit and could not be taken off.
+  selectedIds.forEach(id => {
+    if (options.some(opt => String(opt.value) === id)) return;
+    const m = mechanics.find(x => String(x.id || '').trim() === id);
+    options.push({ value: id, label: `${m?.name || id} (inactive)` });
+  });
   const addMechanicChip = options.length <= 1 && typeof openAddMech === 'function'
     ? `<button type="button" class="btn btn-sm btn-g" onclick="openAddMech()">+ Add Mechanic</button>`
     : '';
@@ -771,10 +820,18 @@ function captureJobDraft() {
     notes: document.getElementById('jm-notes')?.value || '',
     photos: previewPhotoList('jm-photo-preview'),
     photoRemoved: document.getElementById('jm-photo-preview')?.dataset?.removed === 'true',
+    // For an edit draft: the job version the edits were made on. A draft made on an
+    // older version (the job changed since, here or on another phone) is not restored.
+    baseUpdatedAt: editJobId ? (document.getElementById('m-job')?.dataset?.editBase || '') : '',
   };
 }
 
-function persistJobDraft() {
+function persistJobDraft(options = {}) {
+  // Only the open form is a draft. A render call while the modal is closed would save
+  // leftover fields that the next open restores. A photo upload that finishes after the
+  // modal closed passes force: its photo-box session is unchanged, so the form is still
+  // the same job and the photo belongs in its draft.
+  if (!options.force && !document.getElementById('m-job')?.classList.contains('open')) return;
   try {
     localStorage.setItem(jobDraftStorageKey(), JSON.stringify(captureJobDraft()));
   } catch (_) {}
@@ -790,6 +847,13 @@ function restoreJobDraft() {
     if (!raw) return false;
     const draft = JSON.parse(raw);
     if (!draft || typeof draft !== 'object') return false;
+    if (editJobId) {
+      const job = jobs.find(x => x.id === editJobId);
+      if (!job || String(draft.baseUpdatedAt || '') !== String(job.updatedAt || '')) {
+        clearJobDraft();
+        return false;
+      }
+    }
     document.getElementById('jm-cust-sel').value = draft.custId || '';
     document.getElementById('jm-cust-search').value = draft.custSearch || '';
     document.getElementById('jm-cust-name').value = draft.custName || '';
@@ -800,7 +864,10 @@ function restoreJobDraft() {
     document.getElementById('jm-prob').value = draft.prob || '';
     document.getElementById('jm-mech').value = draft.mechId || '';
     renderJobMechanicChips(draft.mechId || '');
-    document.getElementById('jm-status').value = normalizeJobStatus(draft.status);
+    // A done job has no option in the select (it shows blank and saveJob keeps it done);
+    // normalising the blank would quietly reopen the job as In Shop.
+    const draftJob = editJobId ? jobs.find(x => x.id === editJobId) : null;
+    document.getElementById('jm-status').value = draftJob?.status === 'done' ? '' : normalizeJobStatus(draft.status);
     document.getElementById('jm-lane').value = draft.lane || '';
     renderJobLaneChips(draft.lane || '');
     document.getElementById('jm-delivery').value = draft.delivery || '';
@@ -841,6 +908,8 @@ function captureInvoiceDraft() {
     discount: document.getElementById('done-discount')?.value || '',
     appliedAdvance: document.getElementById('done-applied-advance')?.value || '0',
     payMethod: document.getElementById('done-pay-method')?.value || getStoredPaymentMethod(),
+    mech: document.getElementById('done-mech')?.value ?? null,
+    mechBase: document.getElementById('m-done')?.dataset?.mechBase ?? '',
     notes: document.getElementById('done-notes')?.value || '',
     billItems: billItemRowsDraft('done'),
     photos: previewPhotoList('done-photo-preview'),
@@ -871,6 +940,16 @@ function restoreInvoiceDraft(jobId, mode = 'create') {
     document.getElementById('done-applied-advance').value = draft.appliedAdvance || '0';
     document.getElementById('done-pay-method').value = draft.payMethod || getStoredPaymentMethod();
     renderDonePaymentChips(draft.payMethod || getStoredPaymentMethod());
+    // Mechanics picked on the invoice were not in the draft, so an accidental close lost them.
+    const doneMech = document.getElementById('done-mech');
+    // Only if the job's mechanics are still what they were when the draft was made;
+    // otherwise an old draft would quietly undo a later change (here or from sync).
+    const doneJob = jobs.find(x => x.id === jobId);
+    const mechNow = doneJob ? mechanicValueString(jobMechanicIds(doneJob)) : '';
+    if (doneMech && typeof draft.mech === 'string' && String(draft.mechBase ?? '') === mechNow) {
+      doneMech.value = draft.mech;
+      renderMechanicChoiceChips('done-mech-chips', 'done-mech', draft.mech);
+    }
     document.getElementById('done-notes').value = draft.notes || '';
     // The draft does not keep the total box, so rows restored from it refill it.
     if (Array.isArray(draft.billItems)) setBillItemRows('done', draft.billItems, { syncTotal: true });
@@ -890,7 +969,7 @@ function clearInvoiceDraft(jobId, mode = 'create') {
 
 function bindStickyInvoiceDrafts() {
   if (window._invoiceDraftBindingsReady) return;
-  const ids = ['done-invoice-no','done-invoice-date','done-payment','done-discount','done-pay-method','done-notes','done-applied-advance'];
+  const ids = ['done-invoice-no','done-invoice-date','done-payment','done-discount','done-pay-method','done-mech','done-notes','done-applied-advance'];
   ids.forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -1228,10 +1307,15 @@ function saveQuickInvoice(nextAction = 'close') {
   if (!saveAsJobCard && manualInvoiceNo && typeof warnIfInvoiceNoTakenInCloud === 'function') warnIfInvoiceNoTakenInCloud(manualInvoiceNo, '');
 
   let finalCustId = custId;
+  let qiMatchedByPhone = false;
   if (!finalCustId) {
-    const existing = phone ? customers.find(c => c.phone === phone) : customers.find(c => c.name.toLowerCase() === custName.toLowerCase());
+    // Live customers only (see saveJob).
+    const existing = phone
+      ? customers.find(c => isLiveCustomer(c) && c.phone === phone)
+      : customers.find(c => isLiveCustomer(c) && String(c.name || '').toLowerCase() === custName.toLowerCase());
     if (existing) {
       finalCustId = existing.id;
+      qiMatchedByPhone = !!phone;
     } else {
       const newCustomer = normalizeCustomer({
         id: nextId('c'),
@@ -1250,14 +1334,22 @@ function saveQuickInvoice(nextAction = 'close') {
   }
 
   const customer = customers.find(c => c.id === finalCustId);
+  let qiLinkedNote = '';
   if (customer) {
-    customer.name = custName || customer.name;
+    // Same rule as saveJob: a phone match does not rename the saved customer.
+    const keepSavedName = qiMatchedByPhone && custName && String(customer.name || '').trim()
+      && String(customer.name).trim().toLowerCase() !== custName.toLowerCase();
+    if (keepSavedName) qiLinkedNote = `Linked to existing customer ${customer.name} (same phone)`;
+    else customer.name = custName || customer.name;
     customer.phone = phone || customer.phone;
-    if (vehicle) {
+    if (vehicle && vehicle !== 'Unknown') {
       customer.lastVehicle = vehicle;
       customer.vehicles = uniqStrings([vehicle].concat(customer.vehicles || []));
     }
   }
+  if (qiLinkedNote) setTimeout(() => toast(qiLinkedNote, 3600), 1600);
+  // Job carries the linked customer's name (see saveJob); the typed name goes in notes.
+  const qiJobNotes = [notes, qiLinkedNote ? `Name typed: ${custName}` : ''].filter(Boolean).join(' | ');
 
   const now = new Date();
   if (saveAsJobCard) {
@@ -1268,7 +1360,7 @@ function saveQuickInvoice(nextAction = 'close') {
       createdAt: nowISO(),
       updatedAt: nowISO(),
       custId: finalCustId,
-      cust: custName,
+      cust: qiLinkedNote ? customer.name : custName,
       phone,
       veh: vehicle || 'Walk-in Vehicle',
       vno,
@@ -1292,7 +1384,7 @@ function saveQuickInvoice(nextAction = 'close') {
         source: 'quick-job-card',
       }] : [],
       partsUsed: [],
-      notes,
+      notes: qiJobNotes,
       delivery: '',
       photos,
       photo,
@@ -1324,7 +1416,7 @@ function saveQuickInvoice(nextAction = 'close') {
     createdAt: nowISO(),
     updatedAt: nowISO(),
     custId: finalCustId,
-    cust: custName,
+    cust: qiLinkedNote ? customer.name : custName,
     phone,
     veh: vehicle || 'Walk-in Vehicle',
     vno,
@@ -1348,7 +1440,7 @@ function saveQuickInvoice(nextAction = 'close') {
       source: 'quick-invoice',
     }] : [],
     partsUsed: [],
-    notes,
+    notes: qiJobNotes,
     delivery: '',
     photos,
     photo,
@@ -1456,7 +1548,13 @@ function renderJobCustomerSearchResults(list = [], query = '') {
 function filterJobCustomerSearch(value) {
   const query = String(value || '').trim();
   const hidden = document.getElementById('jm-cust-sel');
-  if (hidden && (!query || query !== document.getElementById('jm-cust-name')?.value)) hidden.value = '';
+  if (hidden && hidden.value && (!query || query !== document.getElementById('jm-cust-name')?.value)) {
+    hidden.value = '';
+    // The picked customer's name and phone stay in the (hidden) fields and saveJob would
+    // file the job under them. Show the fields so staff see and can change who it is.
+    const newRow = document.getElementById('jm-cust-new');
+    if (newRow) newRow.style.display = 'grid';
+  }
   if (!query) {
     // Clearing should feel instant, no debounce.
     if (typeof flushDebouncePerf === 'function') flushDebouncePerf('jm-cust-search');
@@ -2212,7 +2310,9 @@ function openEditJob(id) {
   document.getElementById('jm-cust-new').style.display = j.custId ? 'none' : 'grid';
   renderJobCustomerSearchResults([], '');
   bindStickyJobDrafts();
-  setVehicleValue(j.veh);
+  // 'Unknown' is what saveJob stores for a blank vehicle; showing it made the next save
+  // write 'Unknown' into the customer's vehicle list.
+  setVehicleValue(j.veh === 'Unknown' ? '' : j.veh);
   const prev = document.getElementById('jm-photo-preview');
   if (prev) {
     setPhotoPreviewList('jm-photo-preview', j.photos || j.photo || [], 'Vehicle Photo Reference');
@@ -2222,7 +2322,12 @@ function openEditJob(id) {
   if (donePrev) {
     setPhotoPreviewList('done-photo-preview', j.invoicePhotos || j.invoicePhoto || [], 'Invoice Photo Reference');
   }
-  restoreJobDraft();
+  // The version the form was filled from. A draft only comes back if the job is still
+  // at that version; read at open, not per keystroke, so a sync arriving while the form
+  // is open does not make an older form look current.
+  const jobModal = document.getElementById('m-job');
+  if (jobModal) jobModal.dataset.editBase = j.updatedAt || '';
+  if (restoreJobDraft()) toast('Restored your unsaved changes to this job', 2200);
   openM('m-job');
 }
 
@@ -2256,11 +2361,14 @@ function saveJob(options = {}) {
 
   // Auto-create / match customer
   let finalCustId = custId;
+  let matchedByPhone = false;
   if (!custId) {
-    // Only match by phone if phone was provided
-    const existing = phone ? customers.find(c => c.phone === phone) : null;
+    // Only match by phone if phone was provided. Deleted customers are skipped: linking
+    // to one hid the job's customer from every list.
+    const existing = phone ? customers.find(c => isLiveCustomer(c) && c.phone === phone) : null;
     if (existing) {
       finalCustId = existing.id;
+      matchedByPhone = true;
     } else if (custName) {
       const newC = normalizeCustomer({ id: nextId('c'), name: custName, phone, email: '', address: '', vehicles: vehicle ? [vehicle] : [], lastVehicle: vehicle || '', notes: '', createdAt: today() });
       customers.push(newC);
@@ -2269,20 +2377,32 @@ function saveJob(options = {}) {
   }
 
   const customer = customers.find(c => c.id === finalCustId);
+  let linkedNote = '';
   if (customer) {
-    customer.name = custName || customer.name;
+    // Matched only by phone (not picked from the list) and typed under another name:
+    // link the job but keep the saved customer's name. Renaming here turned an existing
+    // customer (and all their history and dues) into whoever was typed.
+    const keepSavedName = matchedByPhone && custName && String(customer.name || '').trim()
+      && String(customer.name).trim().toLowerCase() !== custName.toLowerCase();
+    if (keepSavedName) linkedNote = `Linked to existing customer ${customer.name} (same phone)`;
+    else customer.name = custName || customer.name;
     customer.phone = phone || customer.phone;
-    if (vehicle) {
+    if (vehicle && vehicle !== 'Unknown') {
       customer.lastVehicle = vehicle;
       customer.vehicles = uniqStrings([vehicle].concat(customer.vehicles || []));
     }
   }
+  // The job carries the linked customer's name: a job whose name conflicts with its
+  // customer is dropped from that customer's history and dues (customerMatchesJob).
+  // The typed name is kept in the notes.
+  const jobCustName = linkedNote ? customer.name : custName;
+  const typedNameNote = linkedNote ? `Name typed: ${custName}` : '';
 
   const advance = parseFloat(document.getElementById('jm-advance').value) || 0;
 
   const jobData = {
     custId:    finalCustId,
-    cust:      custName,
+    cust:      jobCustName,
     phone,
     veh:       vehicle || 'Unknown',
     vno:       document.getElementById('jm-vno').value.trim().toUpperCase(),
@@ -2291,11 +2411,14 @@ function saveJob(options = {}) {
     mechIds,
     mechId:    mechIds[0] || '',
     mech:      mechanicLabel(mechIds),
-    status:    document.getElementById('jm-status').value,
+    // The select has no Done option. Editing a done job leaves it blank: keep it done
+    // instead of saving '' (which normalises to In Shop and reopens the job).
+    status:    document.getElementById('jm-status').value
+      || (editJobId && jobs.find(x => x.id === editJobId)?.status === 'done' ? 'done' : 'in-shop'),
     lane:      document.getElementById('jm-lane').value,
     lab:       parseFloat(document.getElementById('jm-lab').value) || 0,
     prt:       parseFloat(document.getElementById('jm-prt').value) || 0,
-    notes:     document.getElementById('jm-notes').value.trim(),
+    notes:     [document.getElementById('jm-notes').value.trim(), typedNameNote].filter(Boolean).join(' | '),
     delivery:  document.getElementById('jm-delivery').value,
     photos,
     photo:     photo || '',
@@ -2307,9 +2430,53 @@ function saveJob(options = {}) {
 
   if (editJobId) {
     const j = jobs.find(x => x.id === editJobId);
-    // Keep existing payment unless advance field was changed
-    if (advance !== (j.payment||0)) j.payment = advance;
+    // Keep existing payment unless advance field was changed. When the job has a payment
+    // ledger, the change goes in as an adjustment entry (as Edit Invoice does). Changing
+    // only j.payment left the ledger behind, and a sync conflict on payment recomputes it
+    // from the ledger, which silently undid the edit. Note: reports (jobPaymentEntries)
+    // skip negative entries, so a lowered amount still shows the old figure there, the
+    // same as Edit Invoice today.
+    if (advance !== (j.payment||0)) {
+      const ledger = Array.isArray(j.payments) ? j.payments : [];
+      if (ledger.length) {
+        const historySum = ledger.reduce((sum, entry) => sum + (parseFloat(entry.amount || 0) || 0), 0);
+        const delta = advance - historySum;
+        if (Math.abs(delta) > 0.009) {
+          // Real money gets a real method (cash / UPI) so the daily close counts it;
+          // 'advance' / 'advance-adjustment' land in "other".
+          const fastMethods = (typeof FAST_PAYMENT_METHODS !== 'undefined' ? FAST_PAYMENT_METHODS : []).map(m => m.value);
+          const doneMethod = fastMethods.includes(j.payMethod) ? j.payMethod : getStoredPaymentMethod();
+          ledger.push({
+            id: nextId('pay'),
+            amount: delta,
+            method: j.status === 'done' ? doneMethod : 'advance',
+            notes: 'Adjusted from Edit Job',
+            at: nowISO(),
+            by: actorEmail(),
+            source: 'edit-job-adjust',
+          });
+        }
+        j.payments = ledger;
+      }
+      j.payment = advance;
+    }
+    // A done job's total is the invoice total (totalOverride), so Labour / Parts /
+    // Discount edits here were saved but never changed the total. When the stored split
+    // added up to that total, move the total by exactly what was changed. When it did
+    // not (invoice typed as one total, or the bill changed at Mark Done), leave the total
+    // alone: filling in the split must not add it on top of the bill. Edit Invoice is
+    // where that total is changed.
+    const hasInvoiceTotal = j.totalOverride !== '' && j.totalOverride !== null && typeof j.totalOverride !== 'undefined';
+    const splitMatchesTotal = hasInvoiceTotal
+      && Math.abs(((parseFloat(j.lab || 0) || 0) + (parseFloat(j.prt || 0) || 0) - jobDiscountAmount(j)) - jobTotal(j)) < 0.01;
+    if (splitMatchesTotal) {
+      const moneyDelta = ((jobData.lab || 0) - (parseFloat(j.lab || 0) || 0))
+        + ((jobData.prt || 0) - (parseFloat(j.prt || 0) || 0))
+        - ((jobData.discount || 0) - jobDiscountAmount(j));
+      if (Math.abs(moneyDelta) > 0.009) j.totalOverride = Math.max(0, jobTotal(j) + moneyDelta);
+    }
     Object.assign(j, jobData);
+    setJobMechanics(j, mechIds);
     j.discount = parseFloat(j.discount || 0) || 0;
     j.payments = Array.isArray(j.payments) ? j.payments : [];
     j.updatedAt = nowISO();
@@ -2340,6 +2507,7 @@ function saveJob(options = {}) {
         source: 'job-create',
       });
     }
+    setJobMechanics(newJob, mechIds);
     jobs.unshift(newJob);
     savedJob = newJob;
     logAction('create', 'job', newJob.id, { customer: newJob.cust, status: newJob.status });
@@ -2348,10 +2516,14 @@ function saveJob(options = {}) {
     else toast('Job created!');
   }
 
+  if (linkedNote) toast(linkedNote, 3600);
   clearJobDraft();
   closeM('m-job');
   saveAll({ domain: 'jobs' }); renderJobs();
   if (shouldCreateInvoice && savedJob && !editJobId && typeof markDone === 'function') {
+    // The advance goes onto the invoice as its payment, so it is recorded with the
+    // Cash / UPI picked there (and counted in the daily close). The invoice draft keeps
+    // it if the invoice screen is closed without saving.
     markDone(savedJob.id);
     if (advance > 0) {
       const paymentInput = document.getElementById('done-payment');

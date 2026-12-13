@@ -502,6 +502,7 @@ Later files, built and tested, not run on live yet (order in `docs/DEPLOYMENT.md
 | `mechanicValueString(ids)` | Serializes mechanic IDs for form fields. |
 | `jobMechanicIds(job)` | Extracts canonical mechanic IDs from a job. |
 | `mechanicLabel(value)` | Returns display label for mechanic reference. |
+| `setJobMechanics(job, ids)` | The one way to set a job's mechanics: writes mechIds/mechId/mech and overwrites the alias copies (mechanicIds, mechanicName, mechanic_names…) that sync adds, so removals stick. Used by saveJob and Mark Done / Edit Invoice (`applyDoneMechanics` in shell.js). |
 | `toggleMechanicChipValue(inputId, id, multi)` | Toggles mechanic chip selections in hidden input fields. |
 | `recentCustomerList()` | Builds/caches recent customer suggestions. |
 | `recentBikeList(customerId)` | Builds/caches recent vehicle suggestions. |
@@ -620,7 +621,7 @@ Later files, built and tested, not run on live yet (order in `docs/DEPLOYMENT.md
 | `openPaymentModal(jobId)` | Opens modal for adding payment to a job/invoice. |
 | `savePayment()` | Records a payment entry, updates job paid state, logs, uses paint-first scoped payment save, and queues background sync. |
 | `jobMechanicIds(job) / resolveJobMechanicIds(job)` | Mechanic ids for a job. Cached per job object, keyed by data version, mechanics list and the job's own mechanic fields. |
-| `renderJobLaneChips / renderJobBoardLaneChips / setJobLaneFilter / setJobLane` | Work lanes (MCU/LV, Bandh, EV Service, Petrol, Unsorted) on the job form and board. |
+| `renderJobLaneChips / renderJobBoardLaneChips / setJobLaneFilter / setJobLane` | Work lanes (MCU/LV, VCU/Charger, Bandh, EV Service, Petrol, Unsorted) on the job form and board. `normalizeJob` keeps lane values this build does not know; the board shows them as Unsorted. |
 | `jobDaysInShop / jobAgeClass / jobLaneRank / compareJobsForBoard` | Oldest-first ordering within lanes and age styling. |
 | `staleOpenJobList / renderStaleJobs / toggleStaleJobs` | Open jobs older than 30 days. |
 
@@ -850,6 +851,7 @@ Later files, built and tested, not run on live yet (order in `docs/DEPLOYMENT.md
 | `serviceProfitStats(span)` | Builds service profitability metrics. |
 | `reportBundle()` | Builds the full current/previous report data bundle. |
 | `renderReports()` | Renders all report KPIs, cards, tables, logs hooks, and chart-like summaries. |
+| `toggleReportFilterPanel(force)` | New UI: opens/closes the report filter panel; shows the date fields for By Date / Custom. |
 | `refreshLogsFromCloud()` | Pulls latest audit logs from cloud when possible. |
 | `renderLogs()` | Renders audit log page with filters. |
 | `filterLogsSearch(value)` | Updates log text search. |

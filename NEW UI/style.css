@@ -3783,3 +3783,6 @@ input[type="date"].finp::-webkit-date-and-time-value { text-align: left; }
   border: 1px solid rgba(138,143,158,.28);
   white-space: nowrap;
 }
+
+/* Unpaid-dues badge in the status bar (same as the old UI). */
+#pending-dues { color: var(--warn, #f5a524); font-size: 12px; font-weight: 600; }
