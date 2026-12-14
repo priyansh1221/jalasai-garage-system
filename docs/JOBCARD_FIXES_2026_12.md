@@ -1,6 +1,6 @@
 # Job card fixes, December 2026
 
-Branch `bill-items`, 2026-12-14. Not deployed yet. Shared `js/` code, so every fix
+Branch `bill-items`, 2026-12-14. Deployed 2026-12-14 (build jalasai-1797216349); checklist in `docs/AFTER_DEPLOY_CHECKLIST_2026_12.md`. Shared `js/` code, so every fix
 reaches both UIs (old `index.html` and `NEW UI/index.html`); the few markup changes
 were made in the New UI to match the old one.
 

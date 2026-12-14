@@ -25,6 +25,7 @@ Tested setups (two simulated phones, the real `js/` files, local Postgres):
 | 2026-10-20 | Docs brought up to date and pushed to GitHub | — |
 | 2026-10-21 | Stage 4 changed to book mode (numbers typed from the paper book; no auto numbers or drafts) | tested locally |
 | 2026-10-21 | Book mode deployed (`ux-polish` 210ecc9, build jalasai-1792530892) | live site loads, number box "Invoice No. * (from the book)" visible in both UIs, no console errors; payment-date fix still not included |
+| 2026-12-14 | Job card fixes deployed (`bill-items` 062bed3, build jalasai-1797216349); also puts live ecd5d17 item-wise bill, d589aeb, bc7e27d | live site serves the new build in both UIs (VCU / Charger lane present, report buttons defined); every phone must be reopened before using the new lane; checks in `docs/AFTER_DEPLOY_CHECKLIST_2026_12.md` |
 | next | 7b. Stage 4 SQL (`2026-10-invoice-book-check-stage4.sql`) | owner runs it; VERIFY AFTER query |
 | next | Old phone | reopen it once; it should show "Bringing this phone up to date with cloud..." and reach the newest invoice by itself (no Repair needed) |
 | next | Watch phones ~1 day | Sync diagnostics → "Changes only", Sync Now ≈ 1 s |
