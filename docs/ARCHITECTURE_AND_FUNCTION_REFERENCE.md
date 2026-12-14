@@ -570,7 +570,7 @@ Later files, built and tested, not run on live yet (order in `docs/DEPLOYMENT.md
 | `scheduleInvoiceSaveUiRefresh(options)` | Marks invoice-related pages stale and refreshes only the currently visible affected page or lightweight summary badges. |
 | `runAfterInvoiceSavePaint(callback)` | Runs a callback after an animation frame and macrotask so modal close/toast feedback can paint before heavier local persistence work. |
 | `saveInvoiceAfterPaint(domain, refreshOptions)` | Paint-first invoice persistence helper: marks tabs stale, waits until after paint, calls scoped `saveAll({ domain })`, then refreshes visible invoice/job/home UI. |
-| `saveQuickInvoice()` | Creates a completed invoice/job directly from the quick-invoice form, updates customer/stock/payments, logs, uses paint-first scoped local save, and queues background sync. |
+| `saveQuickInvoice()` | Creates a completed invoice/job directly from the quick-invoice form (asks "Save as udhaar / baki?" when Paid is left empty, unless saving as a job card), updates customer/stock/payments, logs, uses paint-first scoped local save, and queues background sync. |
 | `jobDateTimeValue(job)` | Returns a timestamp value used for job sorting. |
 | `jobCreatedLabel(job)` | Returns a readable created/date label. |
 | `invoiceSortValue(job)` | Returns timestamp value for invoice/job sorting. |

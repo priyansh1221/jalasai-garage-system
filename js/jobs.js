@@ -1303,6 +1303,17 @@ function saveQuickInvoice(nextAction = 'close') {
     toast(`Invoice number already exists: ${duplicateInvoice.invoiceNo || duplicateInvoice.id}`);
     return;
   }
+  // An empty Paid box saves the whole bill as owed. That is right for a
+  // "baki" bill, but staff typing from the book also left it empty on bills
+  // that were paid. Make fully unpaid a choice, not an accident. Typing 0
+  // on purpose skips this question.
+  if (!saveAsJobCard && String(paidRaw).trim() === '' && netTotal > 0) {
+    const dueText = '₹' + Math.round(netTotal).toLocaleString('en-IN');
+    if (!confirm(`Paid ₹ is empty.\n\nSave this bill as udhaar / baki (fully unpaid, ${dueText} due)?\n\nPress Cancel to type the amount received.`)) {
+      document.getElementById('qi-paid')?.focus();
+      return;
+    }
+  }
   // Also checks history this phone doesn't hold (warns after the save).
   if (!saveAsJobCard && manualInvoiceNo && typeof warnIfInvoiceNoTakenInCloud === 'function') warnIfInvoiceNoTakenInCloud(manualInvoiceNo, '');
 

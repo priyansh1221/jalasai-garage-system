@@ -4,7 +4,14 @@ Last updated: 2026-12-14
 
 ## 2026-12-14
 
-### Job card fixes, VCU / Charger lane, mechanic multi-select (branch `bill-items`; not deployed yet)
+### Quick Invoice asks before saving a bill as fully unpaid (branch `bill-items`; not deployed yet)
+
+- When **Paid ₹** is left empty, Save now asks "Save this bill as udhaar / baki (fully unpaid,
+  ₹X due)?". Cancel puts the cursor in Paid; typing 0 on purpose skips the question; Save as
+  job card is unchanged. Why: the live data check found about 1 bill in 5 saved with nothing
+  paid, and nothing told staff the bill went in as fully owed (`saveQuickInvoice`, js/jobs.js).
+
+### Job card fixes, VCU / Charger lane, mechanic multi-select (branch `bill-items`; deployed 2026-12-14, build jalasai-1797216349)
 
 Full write-up: [JOBCARD_FIXES_2026_12.md](JOBCARD_FIXES_2026_12.md).
 
