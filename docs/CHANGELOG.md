@@ -4,7 +4,7 @@ Last updated: 2026-12-14
 
 ## 2026-12-14
 
-### Mechanic double count, photo upload warning, no-mechanic question (branch `bill-items`; not deployed yet)
+### Mechanic double count, photo upload warning, no-mechanic question (branch `bill-items`; deployed 2026-12-14, build jalasai-1797236673)
 
 Plan: [PLAN_ROHIT_MERGE_AND_PHOTO_MOVE_2026_12.md](PLAN_ROHIT_MERGE_AND_PHOTO_MOVE_2026_12.md).
 

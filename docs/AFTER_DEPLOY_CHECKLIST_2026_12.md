@@ -44,6 +44,14 @@ job, and stop using that feature until it is looked at.
       Cancel leaves the form open with the cursor in Paid; OK saves it fully owed.
 - [ ] Typing 0 in Paid saves without the question.
 
+## 3c. Mechanic and photo fixes (build jalasai-1797236673)
+
+- [ ] Quick Invoice or Mark Done with no mechanic tapped: Save asks "No mechanic picked".
+      Cancel leaves the form open. Edit Invoice does not ask.
+- [ ] Reports → mechanics: a bill for one Rohit counts once, not for both Rohits.
+- [ ] Turn the phone's internet off, add a photo to a job: the app says "Photo saved on this
+      phone only". Turn the internet on: within a minute the photo uploads by itself.
+
 ## 4. Changes from the earlier commits now live
 
 - [ ] **Item-wise bill:** on an invoice, add item rows; price suggestions appear; the
