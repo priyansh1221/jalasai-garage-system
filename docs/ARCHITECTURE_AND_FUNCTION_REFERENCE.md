@@ -570,6 +570,8 @@ Later files, built and tested, not run on live yet (order in `docs/DEPLOYMENT.md
 | `scheduleInvoiceSaveUiRefresh(options)` | Marks invoice-related pages stale and refreshes only the currently visible affected page or lightweight summary badges. |
 | `runAfterInvoiceSavePaint(callback)` | Runs a callback after an animation frame and macrotask so modal close/toast feedback can paint before heavier local persistence work. |
 | `saveInvoiceAfterPaint(domain, refreshOptions)` | Paint-first invoice persistence helper: marks tabs stale, waits until after paint, calls scoped `saveAll({ domain })`, then refreshes visible invoice/job/home UI. |
+| `retryInlinePhotoUploads(options)` | js/sync.js. Uploads photos kept inside job, stock and expense records (`data:` URLs) to storage and swaps every copy for the link. Runs on its own only on a phone that set the pending flag (`markInlinePhotoPending`); `{ force: true }` runs it for all records, `{ dryRun: true }` only counts. |
+| `canonicalMechanicIds(...sources)` | js/data.js. Turns mechanic ids and names into ids; ids first, then a name only if no picked mechanic has that name (stops same-name double counts). |
 | `saveQuickInvoice()` | Creates a completed invoice/job directly from the quick-invoice form (asks "Save as udhaar / baki?" when Paid is left empty, unless saving as a job card), updates customer/stock/payments, logs, uses paint-first scoped local save, and queues background sync. |
 | `jobDateTimeValue(job)` | Returns a timestamp value used for job sorting. |
 | `jobCreatedLabel(job)` | Returns a readable created/date label. |

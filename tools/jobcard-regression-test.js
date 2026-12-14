@@ -3,7 +3,7 @@
 // the live site: it creates test jobs and customers in the page's memory and fakes the
 // cloud sign-in flag. Paste the whole file into the console, or serve it and run
 //   await (0, eval)(await (await fetch('/tools/jobcard-regression-test.js')).text())
-// Expected: old UI 43/43, New UI 47/47 (four checks are New UI report checks).
+// Expected: old UI 48/48, New UI 52/52 (four checks are New UI report checks).
 // Covers every fix in docs/JOBCARD_FIXES_2026_12.md.
 (async () => {
   const R = [];
@@ -55,6 +55,20 @@
   ok('inactive mechanic shows as chip', active('jm-mech-chips').includes('Suresh (inactive)'), active('jm-mech-chips').join());
   toggleMechanicChipValue('jm-mech', 'jm-mech-chips', 'm3'); auth(); saveJob();
   ok('inactive mechanic can be removed', jobMechanicIds(jobs.find(x => x.id === a.id)).join() === 'm1');
+
+  // 2026-12-14 two mechanics with the same name: a job picked with one counts once
+  const savedMechs = mechanics;
+  mechanics = savedMechs.concat([{ id: 'm4', name: 'Raju' }, { id: 'm5', name: 'Kamal', deletedAt: '2026-01-01T00:00:00Z' }, { id: 'm6', name: 'Kamal' }]);
+  window.__JALASAI_DATA_VERSION++;
+  const dupFields = { mechIds: ['m4'], mechId: 'm4', mech: 'Raju', mechanicIds: ['m4'], mechanicId: 'm4', mechName: 'Raju', mechanicName: 'Raju', mechanicNames: ['Raju'], mechanic_names: ['Raju'] };
+  const dupJob = Object.assign({}, jobs.find(x => x.id === a.id), dupFields);
+  ok('same-name mechanic: job with one id counts once', jobMechanicIds(dupJob).join() === 'm4', jobMechanicIds(dupJob).join());
+  ok('same-name mechanic: normalizeJob keeps one id', normalizeJob(Object.assign({}, dupJob)).mechIds.join() === 'm4');
+  ok('same-name mechanics both picked stay both', canonicalMechanicIds(['m1', 'm4'], ['Raju', 'Raju']).join() === 'm1,m4');
+  ok('name-only job still resolves', canonicalMechanicIds([], ['Mahesh']).join() === 'm2');
+  ok('name prefers live mechanic over deleted', canonicalMechanicIds([], ['Kamal']).join() === 'm6');
+  mechanics = savedMechs;
+  window.__JALASAI_DATA_VERSION++;
 
   // 8 advance edit adds ledger adjustment
   openEditJob(a.id); set('jm-advance', '350'); auth(); saveJob();

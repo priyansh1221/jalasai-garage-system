@@ -1329,23 +1329,44 @@ function isMechanicPlaceholderValue(value) {
 function findMechanicByIdOrName(value) {
   const text = String(value || '').trim();
   if (!text || !Array.isArray(mechanics)) return null;
-  return mechanics.find(m => String(m.id || '').trim() === text)
-    || mechanics.find(m => String(m.name || '').trim().toLowerCase() === text.toLowerCase())
-    || null;
+  const byId = mechanics.find(m => String(m.id || '').trim() === text);
+  if (byId) return byId;
+  // Two mechanics can share a name (two "Rohit" records). Prefer a live, active one,
+  // so a name never resolves to a deleted or switched-off record when a current one exists.
+  const lower = text.toLowerCase();
+  const named = mechanics.filter(m => String(m.name || '').trim().toLowerCase() === lower);
+  const live = (m) => !String(m?.deletedAt || '').trim();
+  return named.find(m => live(m) && m.active !== false) || named.find(live) || named[0] || null;
 }
 
+// Turns any mix of mechanic ids and names into ids. Ids are matched first. A name then
+// adds a mechanic only when none of the mechanics already picked has that name: a job
+// stores both its ids and its names, and with two mechanics called "Rohit" the name
+// used to resolve to the other record, so the job counted both.
 function canonicalMechanicIds(...sources) {
-  const rawValues = sources.flatMap(source => Array.isArray(source) ? source : [source]);
-  const hasMechanicDirectory = Array.isArray(mechanics) && mechanics.length > 0;
-  return uniqStrings(rawValues
+  const rawValues = sources
+    .flatMap(source => Array.isArray(source) ? source : [source])
     .map(value => String(value || '').trim())
-    .filter(value => !isMechanicPlaceholderValue(value))
-    .map(value => {
-      if (!hasMechanicDirectory) return value;
-      const match = findMechanicByIdOrName(value);
-      return match?.id || '';
-    })
-    .filter(Boolean));
+    .filter(value => !isMechanicPlaceholderValue(value));
+  const hasMechanicDirectory = Array.isArray(mechanics) && mechanics.length > 0;
+  if (!hasMechanicDirectory) return uniqStrings(rawValues);
+  const nameKey = (m) => String(m?.name || '').trim().toLowerCase();
+  const picked = [];
+  const names = [];
+  rawValues.forEach(value => {
+    const match = mechanics.find(m => String(m.id || '').trim() === value);
+    if (match) picked.push(match);
+    else names.push(value);
+  });
+  const pickedNames = new Set(picked.map(nameKey));
+  names.forEach(value => {
+    if (pickedNames.has(value.toLowerCase())) return;
+    const match = findMechanicByIdOrName(value);
+    if (!match) return;
+    picked.push(match);
+    pickedNames.add(nameKey(match));
+  });
+  return uniqStrings(picked.map(m => m.id).filter(Boolean));
 }
 
 function mechanicReferenceNames(record = {}) {

@@ -549,6 +549,13 @@ function confirmDone(nextAction = 'close') {
   }
   if (invoiceGrossTotal < 0) { toast('Enter valid invoice total'); return; }
   if (pay < 0) { toast('Enter valid payment'); return; }
+  // New invoices only: editing an old bill with no mechanic does not ask every time.
+  if (!isEditMode && !String(doneMechValue || '').trim()) {
+    if (!confirm('No mechanic picked.\n\nSave this invoice without a mechanic?\n\nPress Cancel to pick who did the work.')) {
+      document.getElementById('done-mech-chips')?.scrollIntoView?.({ block: 'center' });
+      return;
+    }
+  }
   const invNo  = isEditMode ? (typedInvoiceNo || j.invoiceNo) : typedInvoiceNo;
   const currentDueBeforeApply = Math.max(0, (isEditMode ? jobTotal(j) : netInvoiceTotal) - jobPaid(j));
   const appliedAdvance = Math.min(
@@ -957,6 +964,12 @@ function handlePhotoUpload(input, previewId) {
       // The box was reset while this was uploading (another job opened, photos
       // cleared): these photos belong to the old form, so drop them.
       if (sessionChanged()) return;
+      // Offline or the upload failed: the photo is kept inside the record for now.
+      // Say so (it used to happen silently), and let this phone upload it later.
+      if (urls.some(u => String(u || '').startsWith('data:'))) {
+        if (typeof markInlinePhotoPending === 'function') markInlinePhotoPending();
+        toast('Photo saved on this phone only. It will upload when the internet is back.', 4200);
+      }
       const meta = photoMetaForPreview(previewId);
       setPhotoPreviewList(previewId, existingPhotos.concat(urls), meta.title);
       persistPhotoDraftForPreview(previewId, { force: true });

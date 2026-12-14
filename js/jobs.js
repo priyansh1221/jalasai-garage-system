@@ -1314,6 +1314,14 @@ function saveQuickInvoice(nextAction = 'close') {
       return;
     }
   }
+  // About 1 bill in 3 was saved with no mechanic, so the mechanic report could not say
+  // who did the work. Ask once; a job card can still get its mechanic later.
+  if (!saveAsJobCard && !String(document.getElementById('qi-mech')?.value || '').trim()) {
+    if (!confirm('No mechanic picked.\n\nSave this bill without a mechanic?\n\nPress Cancel to pick who did the work.')) {
+      document.getElementById('qi-mech-chips')?.scrollIntoView?.({ block: 'center' });
+      return;
+    }
+  }
   // Also checks history this phone doesn't hold (warns after the save).
   if (!saveAsJobCard && manualInvoiceNo && typeof warnIfInvoiceNoTakenInCloud === 'function') warnIfInvoiceNoTakenInCloud(manualInvoiceNo, '');
 

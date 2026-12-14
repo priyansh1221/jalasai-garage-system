@@ -4,6 +4,23 @@ Last updated: 2026-12-14
 
 ## 2026-12-14
 
+### Mechanic double count, photo upload warning, no-mechanic question (branch `bill-items`; not deployed yet)
+
+Plan: [PLAN_ROHIT_MERGE_AND_PHOTO_MOVE_2026_12.md](PLAN_ROHIT_MERGE_AND_PHOTO_MOVE_2026_12.md).
+
+- **Two mechanics with the same name no longer count a bill twice.** A job keeps its
+  mechanics by id and by name; the name used to resolve to the first mechanic with that
+  name, so a bill for the second "Rohit" counted both Rohits. `canonicalMechanicIds` now
+  matches ids first and adds a name only when no picked mechanic has it;
+  `findMechanicByIdOrName` prefers a live, active mechanic (js/data.js).
+- **A photo that could not upload is no longer kept silently inside the record.** Staff
+  see "Photo saved on this phone only…", and that phone uploads it to storage once signed
+  in and online (`retryInlinePhotoUploads`, js/sync.js). The owner can run it once for old
+  photos with `retryInlinePhotoUploads({ force: true })` (`dryRun: true` only counts).
+- **Quick Invoice and Mark Done ask before saving a bill with no mechanic.** Edit Invoice
+  and Save as job card don't ask.
+- Regression test: 5 new duplicate-name checks (old UI 48/48, New UI 52/52).
+
 ### Quick Invoice asks before saving a bill as fully unpaid (branch `bill-items`; deployed 2026-12-14, build jalasai-1797234509)
 
 - When **Paid ₹** is left empty, Save now asks "Save this bill as udhaar / baki (fully unpaid,

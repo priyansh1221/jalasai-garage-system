@@ -1724,6 +1724,103 @@ async function uploadPhotoToCloud(file, options = {}) {
   return data?.publicUrl || '';
 }
 
+// ─── Photos kept inside a record (data: URLs) ─────────────
+// When a photo upload fails or the phone is signed out, the photo is kept inside the
+// record as text so nothing is lost (js/shell.js). That phone sets a flag, and once it
+// is signed in and online again this uploads every such photo to storage and swaps the
+// text for the link. Only a phone that set the flag runs it on its own, so several
+// phones do not upload the same photo. The owner can run it once by hand with
+// retryInlinePhotoUploads({ force: true }) (add dryRun: true to only count).
+const INLINE_PHOTO_PENDING_KEY = 'jalasai_inline_photo_pending';
+let inlinePhotoRetryRunning = false;
+
+function markInlinePhotoPending() {
+  try { localStorage.setItem(INLINE_PHOTO_PENDING_KEY, '1'); } catch (_) {}
+}
+
+function inlinePhotoDataUrlToFile(dataUrl, name) {
+  const [head, body = ''] = String(dataUrl).split(',');
+  const mime = (head.match(/^data:([^;,]+)/) || [])[1] || 'image/jpeg';
+  const bin = /;base64/i.test(head) ? atob(body) : decodeURIComponent(body);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], name, { type: mime });
+}
+
+async function retryInlinePhotoUploads(options = {}) {
+  const force = !!options.force;
+  const dryRun = !!options.dryRun;
+  let pending = false;
+  try { pending = localStorage.getItem(INLINE_PHOTO_PENDING_KEY) === '1'; } catch (_) {}
+  if (!force && !pending) return { skipped: 'nothing pending' };
+  if (inlinePhotoRetryRunning) return { skipped: 'already running' };
+  if (!cloudSessionActive || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { skipped: 'offline or signed out' };
+  inlinePhotoRetryRunning = true;
+  const groups = [
+    { domain: 'jobs', changedKey: 'jobs', kind: 'job', list: () => jobs, live: isLiveJob, fields: ['photos', 'invoicePhotos', 'photo', 'invoicePhoto'] },
+    { domain: 'stock', kind: 'stock', list: () => stock, live: isLiveStockItem, fields: ['photos', 'photo'] },
+    { domain: 'expense', kind: 'expense', list: () => expenses, live: isLiveExpense, fields: ['receipts', 'receipt'] },
+  ];
+  const result = { dryRun, records: 0, photos: 0, uploaded: 0, failed: 0, bytes: 0, items: [] };
+  try {
+    for (const g of groups) {
+      const changedIds = [];
+      const records = (g.list() || []).filter(r => g.live(r));
+      for (const rec of records) {
+        const inline = uniqStrings(g.fields.flatMap(f => [].concat(rec[f] || []))
+          .filter(v => typeof v === 'string' && v.startsWith('data:')));
+        if (!inline.length) continue;
+        result.records += 1;
+        result.photos += inline.length;
+        result.bytes += inline.reduce((s, v) => s + v.length, 0);
+        result.items.push({ domain: g.domain, id: rec.id, photos: inline.length });
+        if (dryRun) continue;
+        const swap = new Map();
+        for (let i = 0; i < inline.length; i += 1) {
+          try {
+            const file = inlinePhotoDataUrlToFile(inline[i], `${g.kind}-${rec.id}-${i}.jpg`);
+            const url = await uploadPhotoToCloud(file, { kind: g.kind, recordId: rec.id });
+            if (url) { swap.set(inline[i], url); result.uploaded += 1; } else result.failed += 1;
+          } catch (err) {
+            result.failed += 1;
+            console.warn('inline photo upload failed', rec.id, err);
+          }
+        }
+        if (!swap.size) continue;
+        // The same photo is often in two fields (Quick Invoice saves it as both a job
+        // photo and the invoice photo): every copy gets the one new link.
+        g.fields.forEach(f => {
+          if (Array.isArray(rec[f])) rec[f] = rec[f].map(v => swap.get(v) || v);
+          else if (typeof rec[f] === 'string' && swap.has(rec[f])) rec[f] = swap.get(rec[f]);
+        });
+        rec.updatedAt = nowISO();
+        if (typeof logAction === 'function') logAction('update', g.kind, rec.id, { photosMovedToStorage: swap.size });
+        changedIds.push(rec.id);
+        if (changedIds.length % 25 === 0) {
+          saveAll(g.changedKey ? { domain: g.domain, changed: { [g.changedKey]: changedIds.slice(-25) } } : { domain: g.domain });
+        }
+      }
+      const rest = changedIds.length % 25;
+      if (rest) saveAll(g.changedKey ? { domain: g.domain, changed: { [g.changedKey]: changedIds.slice(-rest) } } : { domain: g.domain });
+    }
+    if (!dryRun && !result.failed) {
+      try { localStorage.removeItem(INLINE_PHOTO_PENDING_KEY); } catch (_) {}
+    }
+    if (!dryRun && result.uploaded && typeof toast === 'function') {
+      toast(`${result.uploaded} photo${result.uploaded > 1 ? 's' : ''} uploaded to storage.`);
+    }
+    return result;
+  } finally {
+    inlinePhotoRetryRunning = false;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    setTimeout(() => { retryInlinePhotoUploads().catch(() => {}); }, 8000);
+  });
+}
+
 function bindAuthListener() {
   if (!cloudClient || cloudAuthBound) return;
   cloudClient.auth.onAuthStateChange((_event, session) => {
@@ -1737,6 +1834,8 @@ function bindAuthListener() {
     if (session) {
       updateGSStatus(`Signed in as ${session.user.email || 'staff user'}.`);
       startRealtimeSync(cloudClient); // connect realtime on sign-in
+      // Photos this phone kept inside records while offline: upload them now.
+      setTimeout(() => { retryInlinePhotoUploads().catch(() => {}); }, 15000);
     } else {
       if (canUseCloudConfig()) updateGSStatus('Cloud configured. Sign in to sync.');
       if (realtimeChannel) {

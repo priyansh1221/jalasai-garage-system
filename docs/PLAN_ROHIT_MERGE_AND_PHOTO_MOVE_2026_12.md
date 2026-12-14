@@ -1,7 +1,9 @@
 # Plan: merge the two Rohit records, move the 52 photos to storage
 
-Written 2026-12-14, from the live data check (`docs/DATA_HEALTH_CHECK.md`). Nothing here has
-been done yet.
+Written 2026-12-14, from the live data check (`docs/DATA_HEALTH_CHECK.md`).
+
+**Status:** code fixes A2 and B1 are done (see `docs/CHANGELOG.md`), together with a question
+when a bill is saved with no mechanic. The data steps (A3, B2) are not done yet.
 
 ## Part A: Rohit counted twice
 
