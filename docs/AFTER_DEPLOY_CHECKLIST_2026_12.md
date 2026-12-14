@@ -38,6 +38,12 @@ job, and stop using that feature until it is looked at.
 - [ ] New UI → Reports: the **By Date**, **Custom** and **Filter** buttons open and change
       the report. The red unpaid-dues badge and the System Health card are there.
 
+## 3b. Quick Invoice udhaar question (build jalasai-1797234509)
+
+- [ ] Quick Invoice with **Paid ₹** left empty: Save asks "Save this bill as udhaar / baki?".
+      Cancel leaves the form open with the cursor in Paid; OK saves it fully owed.
+- [ ] Typing 0 in Paid saves without the question.
+
 ## 4. Changes from the earlier commits now live
 
 - [ ] **Item-wise bill:** on an invoice, add item rows; price suggestions appear; the

@@ -4,7 +4,7 @@ Last updated: 2026-12-14
 
 ## 2026-12-14
 
-### Quick Invoice asks before saving a bill as fully unpaid (branch `bill-items`; not deployed yet)
+### Quick Invoice asks before saving a bill as fully unpaid (branch `bill-items`; deployed 2026-12-14, build jalasai-1797234509)
 
 - When **Paid ₹** is left empty, Save now asks "Save this bill as udhaar / baki (fully unpaid,
   ₹X due)?". Cancel puts the cursor in Paid; typing 0 on purpose skips the question; Save as
