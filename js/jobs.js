@@ -563,13 +563,78 @@ function renderRecentCustomerChips(containerId, pickerFnName) {
     : '';
 }
 
-function renderRecentBikeChips(containerId, inputId) {
+// The Reg. Number box that goes with each bike box.
+const BIKE_REG_INPUT = { 'jm-veh': 'jm-vno', 'qi-veh': 'qi-vno' };
+
+// One owner can bring several bikes. The customer record keeps only bike names, so
+// list each bike with its reg number from the customer's own jobs, newest first.
+function customerBikeList(customer, limit = 6) {
+  if (!customer) return [];
+  const seen = new Set();
+  const list = [];
+  jobs
+    .filter(j => isLiveJob(j) && (j.custId === customer.id || customerMatchesJob(customer, j, { allowNameFallback: false })))
+    .slice()
+    .sort((a, b) => jobDateTimeValue(b) - jobDateTimeValue(a))
+    .forEach(j => {
+      const veh = String(j.veh || '').trim();
+      const vno = String(j.vno || '').trim().toUpperCase();
+      if (!veh || veh === 'Unknown') return;
+      // The same bike typed with and without its number counts once.
+      const key = vno ? `no:${vno}` : `veh:${veh.toLowerCase()}`;
+      if (seen.has(key)) return;
+      if (!vno && list.some(b => b.veh.toLowerCase() === veh.toLowerCase())) return;
+      seen.add(key);
+      list.push({ veh, vno });
+    });
+  return list.slice(0, limit);
+}
+
+function renderRecentBikeChips(containerId, inputId, customerId = '') {
   const box = document.getElementById(containerId);
-  if (!box || !FAST_ENTRY_UI.recentBikes) return;
+  if (!box) return;
+  const customer = customerId ? customers.find(c => c.id === customerId) : null;
+  const own = customerBikeList(customer);
+  if (own.length > 1) {
+    // Several bikes on one customer: show only theirs, with reg numbers, so staff tap
+    // the bike that is actually in the shop.
+    box.innerHTML = `<span class="flbl" style="align-self:center;">${own.length} bikes:</span>` + own.map(b => {
+      const label = b.vno ? `${b.veh} · ${b.vno}` : b.veh;
+      return `<button type="button" class="btn btn-g btn-sm" onclick="applyCustomerBike('${inputId}','${escapeAttr(b.veh)}','${escapeAttr(b.vno)}')">${typeof escapeHtml === 'function' ? escapeHtml(label) : label}</button>`;
+    }).join('');
+    return;
+  }
+  if (!FAST_ENTRY_UI.recentBikes) { box.innerHTML = ''; return; }
   const list = recentBikeList(6);
   box.innerHTML = list.length
     ? list.map(name => `<button type="button" class="btn btn-g btn-sm" onclick="applyRecentBike('${inputId}','${escapeAttr(name)}')">${name}</button>`).join('')
     : '';
+}
+
+function applyCustomerBike(inputId, veh, vno) {
+  applyRecentBike(inputId, veh);
+  const regInput = document.getElementById(BIKE_REG_INPUT[inputId] || '');
+  if (regInput) {
+    regInput.value = vno || '';
+    regInput.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}
+
+// Fill the bike when a customer is picked. With one bike, fill its name and number.
+// With several, leave both empty: filling the last bike made staff save the new job
+// on the owner's other bike without noticing.
+function fillCustomerBike(customer, vehInputId, setVeh) {
+  const own = customerBikeList(customer);
+  const regInput = document.getElementById(BIKE_REG_INPUT[vehInputId] || '');
+  if (own.length > 1) {
+    setVeh('');
+    if (regInput) regInput.value = '';
+    toast(`${customer.name} has ${own.length} bikes. Tap the one in the shop.`, 3200);
+    return;
+  }
+  const bike = own[0];
+  setVeh(bike ? bike.veh : (customer.lastVehicle || (customer.vehicles && customer.vehicles[0]) || ''));
+  if (regInput && bike && bike.vno && !regInput.value.trim()) regInput.value = bike.vno;
 }
 
 function applyRecentBike(inputId, value) {
@@ -1034,10 +1099,10 @@ function selectQuickInvoiceCustomer(id) {
   document.getElementById('qi-cust-search').value = c.phone ? `${c.name} · ${c.phone}` : c.name;
   document.getElementById('qi-cust-name').value = c.name;
   document.getElementById('qi-phone').value = c.phone || '';
-  document.getElementById('qi-veh').value = c.lastVehicle || (c.vehicles && c.vehicles[0]) || '';
+  fillCustomerBike(c, 'qi-veh', value => { document.getElementById('qi-veh').value = value; });
   renderQuickInvoiceCustomerResults([], '');
   renderRecentCustomerChips('qi-recent-customers', 'selectQuickInvoiceCustomer');
-  renderRecentBikeChips('qi-recent-bikes', 'qi-veh');
+  renderRecentBikeChips('qi-recent-bikes', 'qi-veh', c.id);
   persistQuickInvoiceDraft();
 }
 
@@ -1212,7 +1277,7 @@ function openQuickInvoice(options = {}) {
     renderQuickInvoiceMechanicChips(document.getElementById('qi-mech')?.value || '');
     renderQuickInvoicePaymentChips(document.getElementById('qi-pay-method')?.value || getStoredPaymentMethod());
     renderRecentCustomerChips('qi-recent-customers', 'selectQuickInvoiceCustomer');
-    renderRecentBikeChips('qi-recent-bikes', 'qi-veh');
+    renderRecentBikeChips('qi-recent-bikes', 'qi-veh', document.getElementById('qi-cust-sel')?.value || '');
     renderServiceShortcutChips();
     customerSuggestionIndex();
     suggestVehicleName(document.getElementById('qi-veh')?.value || '');
@@ -1629,10 +1694,10 @@ function selectJobCustomer(id) {
   if (newRow) newRow.style.display = 'none';
   document.getElementById('jm-cust-name').value = c.name;
   document.getElementById('jm-phone').value = c.phone || '';
-  setVehicleValue(c.lastVehicle || (c.vehicles && c.vehicles[0]) || '');
+  fillCustomerBike(c, 'jm-veh', setVehicleValue);
   renderJobCustomerSearchResults([], '');
   renderRecentCustomerChips('jm-recent-customers', 'selectJobCustomer');
-  renderRecentBikeChips('jm-recent-bikes', 'jm-veh');
+  renderRecentBikeChips('jm-recent-bikes', 'jm-veh', c.id);
   persistJobDraft();
 }
 
@@ -2287,7 +2352,7 @@ function openNewJob(options = {}) {
   runAfterFastEntryPaint(() => {
     refreshCustomerSuggestions();
     renderRecentCustomerChips('jm-recent-customers', 'selectJobCustomer');
-    renderRecentBikeChips('jm-recent-bikes', 'jm-veh');
+    renderRecentBikeChips('jm-recent-bikes', 'jm-veh', document.getElementById('jm-cust-sel')?.value || '');
     renderServiceShortcutChips();
     customerSuggestionIndex();
     if (focusCustomer) document.getElementById('jm-cust-search')?.focus();
@@ -2306,7 +2371,7 @@ function openEditJob(id) {
   renderJobMechanicChips(mechanicValueString(jobMechanicIds(j)));
   renderJobLaneChips(j.lane || '');
   renderRecentCustomerChips('jm-recent-customers', 'selectJobCustomer');
-  renderRecentBikeChips('jm-recent-bikes', 'jm-veh');
+  renderRecentBikeChips('jm-recent-bikes', 'jm-veh', j.custId || '');
   document.getElementById('jm-cust-sel').value     = j.custId || '';
   document.getElementById('jm-cust-search').value  = j.phone ? `${j.cust} · ${j.phone}` : j.cust;
   document.getElementById('jm-cust-name').value    = j.cust;

@@ -1,6 +1,29 @@
 # JalaSai Changelog
 
-Last updated: 2026-12-14
+Last updated: 2026-12-17
+
+## 2026-12-17
+
+### Owner with two bikes: pick the bike on Job Card and Quick Invoice (branch `bill-items`; deployed 2026-12-17, build jalasai-1797450148)
+
+- **Bug:** a customer with two bikes (same name and phone, different numbers) kept getting
+  the old bike filled in on the job card. Picking the customer filled the saved "last bike"
+  with no number, and every load and sync rebuilt that "last bike" from the jobs in the order
+  sync loaded them, so the older bike often came back. Staff then typed the new bike's number
+  next to the old bike's name.
+- **Last bike is now the newest one:** `tidyCustomerRecords` sorts a customer's jobs newest
+  first before setting `lastVehicle` (js/data.js).
+- **Bike buttons with numbers:** New Job Card, Quick Invoice and Edit Job show the picked
+  customer's bikes as buttons, e.g. "2 bikes: Activa · GJ05 1234 | Ola S1 · GJ05 4448",
+  newest first, built from their past jobs (the same number counts once, "Unknown" is
+  skipped). A tap fills both the bike and the number. With two or more bikes the bike fields
+  start empty and a message asks staff to tap the bike in the shop; with one bike it fills
+  the bike and number as before (`customerBikeList`, `renderRecentBikeChips`,
+  `applyCustomerBike`, `fillCustomerBike`, js/jobs.js).
+- Both UIs already had the bike button boxes (`jm-recent-bikes`, `qi-recent-bikes`), so only
+  the shared js/ files changed; UI parity check passes.
+- Checked: syntax check and a sample-data test of the bike list. Not yet tried on a real
+  two-bike customer in the live app.
 
 ## 2026-12-14
 

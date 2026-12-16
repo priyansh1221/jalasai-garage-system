@@ -2215,6 +2215,11 @@ function tidyCustomerRecords(options = {}) {
     if (!isLiveCustomer(customer)) return;
     const ownedJobs = jobs.filter(job => customerMatchesJob(customer, job, { allowNameFallback: true }));
     if (!ownedJobs.length) return;
+    // Newest job first, so lastVehicle is the bike that came in last. The jobs list
+    // is in whatever order sync loaded it, which put an owner's older bike back as
+    // "last bike" after each sync, and the next job card filled in the wrong bike.
+    const jobWhen = job => String(job.createdAt || job.doneAt || job.date || '');
+    ownedJobs.sort((a, b) => jobWhen(b).localeCompare(jobWhen(a)));
     const vehicles = uniqStrings(ownedJobs
       .map(job => String(job.veh || '').trim())
       .filter(vehicle => vehicle && !isWeakCustomerName(vehicle)));
