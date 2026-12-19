@@ -76,7 +76,7 @@ const GARAGE_PROFILE_DEFAULTS = Object.freeze({
   // UPI ID for "Pay by UPI" on customer statements (Stage 6); empty = no button.
   upi: '',
   // Google review link added to the WhatsApp bill message; empty = no line.
-  reviewLink: '',
+  reviewLink: 'https://g.page/r/CbSvw8-iAFxCEBM/review',
 });
 let garageProfile = { ...GARAGE_PROFILE_DEFAULTS };
 
