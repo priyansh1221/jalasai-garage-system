@@ -2245,14 +2245,13 @@ function sendBill(id) {
     ? `Bill:\n${billItems.map((item, index) => `${index + 1}. ${item.desc}${item.amount > 0 ? ` - ${fmtMoney(item.amount)}` : ''}`).join('\n')}`
     : `Kaam: ${j.prob}\nLabour: ${fmtMoney(j.lab||0)}\nParts: ${fmtMoney(j.prt||0)}`;
   const profile = getGarageProfile();
-  const vehicle = [j.veh, j.vno].map(v => String(v || '').trim()).filter(Boolean).join(' ');
   const payLine = due > 0
     ? `${paidAmt > 0 ? `Paid: ${fmtMoney(paidAmt)}\n` : ''}Balance Due: ${fmtMoney(due)}`
     : advance > 0 ? `Paid in full ✓ (Advance: ${fmtMoney(advance)})` : 'Paid in full ✓';
   const reviewLine = profile.reviewLink
     ? `\n\n⭐ Hamari service pasand aayi? Google par review zaroor dijiye:\n${profile.reviewLink}`
     : '';
-  const greeting = `Namaste ${j.cust} ji 🙏\n\nAapki gaadi${vehicle ? ` (${vehicle})` : ''} ki service complete ho gayi hai.`;
+  const greeting = `Namaste 🙏\n\nAapki gaadi ki service complete ho gayi hai.`;
   const closing = `${reviewLine}\n\nThank you! 🙏\n${profile.shortName}, ${profile.city}`;
   const msg = `${greeting}\n\n${workLines}${discount > 0 ? `\nDiscount: -${fmtMoney(discount)}` : ''}\n─────────────\nTotal: ${fmtMoney(tot)}\n${payLine}${closing}`;
   if (!j.phone) { toast('Customer phone not available'); return; }
