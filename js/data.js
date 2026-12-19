@@ -75,6 +75,8 @@ const GARAGE_PROFILE_DEFAULTS = Object.freeze({
   phone: '9687272157',
   // UPI ID for "Pay by UPI" on customer statements (Stage 6); empty = no button.
   upi: '',
+  // Google review link added to the WhatsApp bill message; empty = no line.
+  reviewLink: '',
 });
 let garageProfile = { ...GARAGE_PROFILE_DEFAULTS };
 
@@ -91,11 +93,12 @@ function normalizeGarageProfile(raw) {
     city: String(item.city || '').trim() || GARAGE_PROFILE_DEFAULTS.city,
     phone: String(item.phone || '').trim() || GARAGE_PROFILE_DEFAULTS.phone,
     upi: /^[\w.\-]{2,}@[a-zA-Z][\w.\-]{1,}$/.test(String(item.upi || '').trim()) ? String(item.upi).trim() : '',
+    reviewLink: /^https:\/\/\S+$/.test(String(item.reviewLink || '').trim()) ? String(item.reviewLink).trim() : GARAGE_PROFILE_DEFAULTS.reviewLink,
   };
 }
 
 function hydrateGarageProfileForm() {
-  const fields = { 'gp-name': 'name', 'gp-short': 'shortName', 'gp-address': 'addressLine', 'gp-city': 'city', 'gp-phone': 'phone', 'gp-upi': 'upi' };
+  const fields = { 'gp-name': 'name', 'gp-short': 'shortName', 'gp-address': 'addressLine', 'gp-city': 'city', 'gp-phone': 'phone', 'gp-upi': 'upi', 'gp-review': 'reviewLink' };
   Object.entries(fields).forEach(([id, key]) => {
     const el = document.getElementById(id);
     if (el) el.value = garageProfile[key] || '';
@@ -111,6 +114,7 @@ function saveGarageProfileForm() {
     city: document.getElementById('gp-city')?.value,
     phone: document.getElementById('gp-phone')?.value,
     upi: document.getElementById('gp-upi')?.value,
+    reviewLink: document.getElementById('gp-review')?.value,
   });
   const typedUpi = String(document.getElementById('gp-upi')?.value || '').trim();
   saveAll({ domain: 'settings', skipSync: true });
