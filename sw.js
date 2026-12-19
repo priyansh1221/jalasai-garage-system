@@ -13,6 +13,7 @@ const APP_ASSETS = [
   './js/qrgen.js?v=BUILD_TIMESTAMP',
   './js/cloud-config.js?v=BUILD_TIMESTAMP',
   './js/vendor/lz-string.min.js?v=BUILD_TIMESTAMP',
+  './js/vendor/html2canvas.min.js?v=BUILD_TIMESTAMP',
   './js/data.js?v=BUILD_TIMESTAMP',
   './js/utils.js?v=BUILD_TIMESTAMP',
   './js/jobs.js?v=BUILD_TIMESTAMP',

@@ -351,12 +351,8 @@ function shareInvoiceWA() {
   if (_currentInvoiceJobId) sendBill(_currentInvoiceJobId);
 }
 
-function openInvoice(id, options = {}) {
-  const { backTo = null, skipHistory = false } = options;
-  _currentInvoiceJobId = id;
-  const j = jobs.find(x => x.id === id);
-  if (!j) return;
-  if (!skipHistory && typeof backTo === 'function') pushModalHistory('m-invoice', backTo);
+// The invoice as it prints: classic layout, or bill-book when the invoice has item rows.
+function invoiceContentHtml(j) {
   const subtotal = jobSubtotal(j);
   const discount = jobDiscountAmount(j);
   const total = jobTotal(j);
@@ -365,7 +361,7 @@ function openInvoice(id, options = {}) {
   const advance = jobAdvance(j);
   const stamp = j.doneAt || `${j.date}T${j.time || '00:00'}`;
 
-  document.getElementById('invoice-content').innerHTML = `
+  const classicHtml = `
     <div class="inv-header">
       <div class="inv-brandwrap">
         <img class="inv-logo" src="${BRAND_LOGO_SRC}" alt="${getGarageProfile().name}">
@@ -446,8 +442,18 @@ function openInvoice(id, options = {}) {
   const billItems = typeof jobBillItems === 'function' ? jobBillItems(j) : [];
   if (billItems.length) {
     ensureBillBookStyles();
-    document.getElementById('invoice-content').innerHTML = billBookInvoiceHtml(j, billItems);
+    return billBookInvoiceHtml(j, billItems);
   }
+  return classicHtml;
+}
+
+function openInvoice(id, options = {}) {
+  const { backTo = null, skipHistory = false } = options;
+  _currentInvoiceJobId = id;
+  const j = jobs.find(x => x.id === id);
+  if (!j) return;
+  if (!skipHistory && typeof backTo === 'function') pushModalHistory('m-invoice', backTo);
+  document.getElementById('invoice-content').innerHTML = invoiceContentHtml(j);
 
   const ref = document.getElementById('invoice-reference-photo');
   if (ref) {
@@ -605,13 +611,7 @@ function billBookInvoiceHtml(j, items = []) {
   </div>`;
 }
 
-function printInvoice() {
-  const content = document.getElementById('invoice-content').innerHTML;
-  const win = window.open('', '_blank', 'width=800,height=700');
-  if (!win) { toast('Popup blocked — allow popups for this site'); return; }
-  win.document.write(`<!DOCTYPE html><html><head>
-<meta charset="UTF-8"><title>Invoice — JalaSai</title>
-<style>
+const INVOICE_PRINT_CSS = `
   *{box-sizing:border-box;margin:0;padding:0;}
   body{font-family:'Helvetica Neue',Arial,sans-serif;padding:24px;color:#222;font-size:13px;max-width:720px;margin:0 auto;background:#fff;}
   .inv-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;flex-wrap:wrap;gap:8px;}
@@ -635,8 +635,145 @@ function printInvoice() {
   .inv-tot-row{display:flex;justify-content:space-between;padding:5px 0;font-size:13px;border-bottom:1px solid #eee;}
   .inv-grand{font-size:18px;font-weight:800;border-top:2px solid #222!important;margin-top:4px;padding-top:8px!important;}
   @media print{body{padding:6px;}@page{margin:10mm;}.inv-logo{width:128px;height:58px;}}
+`;
+
+function printInvoice() {
+  const content = document.getElementById('invoice-content').innerHTML;
+  const win = window.open('', '_blank', 'width=800,height=700');
+  if (!win) { toast('Popup blocked — allow popups for this site'); return; }
+  win.document.write(`<!DOCTYPE html><html><head>
+<meta charset="UTF-8"><title>Invoice — JalaSai</title>
+<style>
+${INVOICE_PRINT_CSS}
   ${BILL_BOOK_CSS}
 </style></head><body>${content}</body></html>`);
   win.document.close();
   setTimeout(() => { win.focus(); win.print(); }, 500);
+}
+
+// ─── Bill image for WhatsApp ──────────────────────────────
+// WhatsApp links (wa.me) can only carry text, so the printed bill goes as a
+// PNG through the phone's share sheet. The image is drawn from the same HTML
+// and CSS as printInvoice(), so it always matches the paper/print bill.
+const PRINT_JS_BASE = (document.currentScript && document.currentScript.src)
+  ? new URL('.', document.currentScript.src).href
+  : new URL('js/', window.location.href).href;
+let _html2canvasLoading = null;
+
+function loadHtml2Canvas() {
+  if (window.html2canvas) return Promise.resolve(window.html2canvas);
+  if (!_html2canvasLoading) {
+    _html2canvasLoading = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = PRINT_JS_BASE + 'vendor/html2canvas.min.js';
+      s.onload = () => window.html2canvas ? resolve(window.html2canvas) : reject(new Error('html2canvas missing'));
+      s.onerror = () => { _html2canvasLoading = null; reject(new Error('html2canvas failed to load')); };
+      document.head.appendChild(s);
+    });
+  }
+  return _html2canvasLoading;
+}
+
+async function renderInvoiceImageBlob(j) {
+  const html2canvas = await loadHtml2Canvas();
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px;height:1200px;border:0;visibility:hidden;';
+  document.body.appendChild(frame);
+  try {
+    const doc = frame.contentDocument;
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+${INVOICE_PRINT_CSS}
+${BILL_BOOK_CSS}
+body{padding:0;max-width:none;}
+#bill{padding:16px;background:#fff;}
+</style></head><body><div id="bill">${invoiceContentHtml(j)}</div></body></html>`);
+    doc.close();
+    await Promise.all(Array.from(doc.images).map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
+    if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
+    const canvas = await html2canvas(doc.getElementById('bill'), {
+      backgroundColor: '#ffffff',
+      scale: 2,
+      useCORS: true,
+      logging: false,
+      letterRendering: true,
+      windowWidth: 600,
+    });
+    return await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob failed')), 'image/png'));
+  } finally {
+    frame.remove();
+  }
+}
+
+function billImageFileName(j) {
+  const no = String(j.invoiceNo || j.id || 'bill').replace(/[^\w-]+/g, '_');
+  return `JalaSai_Bill_${no}.png`;
+}
+
+// Returns true when the image was handed to the share sheet (or downloaded),
+// false when the caller should fall back to the old text message.
+async function shareBillImage(j, caption) {
+  let blob;
+  try {
+    blob = await renderInvoiceImageBlob(j);
+  } catch (err) {
+    console.warn('Bill image render failed', err);
+    return false;
+  }
+  const file = new File([blob], billImageFileName(j), { type: 'image/png' });
+  const canShareFile = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+
+  if (canShareFile) {
+    const doShare = () => navigator.share({ files: [file], text: caption, title: 'Bill' });
+    try {
+      await doShare();
+      return true;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return true; // user closed the share sheet
+      if (err && err.name === 'NotAllowedError') {
+        // Slow phone: the tap "expired" while the image was being drawn.
+        // Ask for one more tap and share straight from it.
+        showBillShareTap(j, doShare);
+        return true;
+      }
+      console.warn('Bill share failed', err);
+    }
+  }
+
+  // Desktop / no file sharing: save the image, open the chat, attach by hand.
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  if (j.phone) window.open('https://wa.me/91' + j.phone + '?text=' + encodeURIComponent(caption));
+  toast('Bill image saved — attach it in the WhatsApp chat');
+  return true;
+}
+
+function showBillShareTap(j, doShare) {
+  document.getElementById('bill-share-tap')?.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'bill-share-tap';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+  wrap.innerHTML = `<div style="background:var(--sur,#fff);color:var(--txt,#222);border-radius:14px;padding:18px;max-width:320px;width:100%;text-align:center;">
+      <div style="font-weight:700;margin-bottom:6px;">Bill ready</div>
+      <div style="font-size:13px;opacity:.8;margin-bottom:14px;">${billBookEsc(j.cust || '')} · ${billBookEsc(j.vno || j.veh || '')}</div>
+      <button class="btn btn-p" style="width:100%;margin-bottom:8px;" data-act="share">📱 Send bill on WhatsApp</button>
+      <button class="btn btn-g btn-sm" style="width:100%;" data-act="close">Cancel</button>
+    </div>`;
+  wrap.addEventListener('click', e => {
+    const act = e.target?.dataset?.act;
+    if (act === 'share') {
+      wrap.remove();
+      doShare().catch(err => { if (!err || err.name !== 'AbortError') toast('Could not open share'); });
+    } else if (act === 'close' || e.target === wrap) {
+      wrap.remove();
+    }
+  });
+  document.body.appendChild(wrap);
 }

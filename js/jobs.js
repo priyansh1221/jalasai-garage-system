@@ -2245,7 +2245,16 @@ function sendBill(id) {
     : `Kaam: ${j.prob}\nLabour: ${fmtMoney(j.lab||0)}\nParts: ${fmtMoney(j.prt||0)}`;
   const msg = `Namaskar ${j.cust} ji 🙏\n\nAapki ${j.veh} (${j.vno||''}) ki service complete ho gayi!\n\n${workLines}${discount > 0 ? `\nDiscount: -${fmtMoney(discount)}` : ''}\n─────────────\nKul: ${fmtMoney(tot)}${due > 0 ? `\nBaaki: ${fmtMoney(due)}` : advance > 0 ? `\nAdvance Balance: ${fmtMoney(advance)}` : '\nPaid: Full ✓'}\n\n${getGarageProfile().shortName}, ${getGarageProfile().city}\nThank you! 🙏`;
   if (!j.phone) { toast('Customer phone not available'); return; }
-  window.open('https://wa.me/91' + j.phone + '?text=' + encodeURIComponent(msg));
+  // Send the printed bill as an image (customers asked for the print bill,
+  // not a text list). Falls back to the text message if the image fails.
+  const caption = `Namaskar ${j.cust} ji 🙏\nAapki ${j.veh} (${j.vno||''}) ki service complete ho gayi! Bill attached.\nKul: ${fmtMoney(tot)}${due > 0 ? ` · Baaki: ${fmtMoney(due)}` : advance > 0 ? ` · Advance: ${fmtMoney(advance)}` : ' · Paid ✓'}\n${getGarageProfile().shortName}, ${getGarageProfile().city} 🙏`;
+  const sendText = () => window.open('https://wa.me/91' + j.phone + '?text=' + encodeURIComponent(msg));
+  if (typeof shareBillImage === 'function') {
+    toast('Preparing bill…');
+    shareBillImage(j, caption).then(ok => { if (!ok) sendText(); }).catch(() => sendText());
+  } else {
+    sendText();
+  }
   closeM('m-detail');
 }
 
